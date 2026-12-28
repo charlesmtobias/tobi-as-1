@@ -63,16 +63,16 @@ globals().update(LIGHT)                    # defaults; the saved mode is applied
 TEXT_ON_ACCENT = (255, 255, 255)
 
 # Bright colors, the same in both modes.
-ACCENT = (0, 122, 255)
+ACCENT = (10, 41, 137)
 BLUE = ACCENT
-GREEN = (52, 199, 89)
-ORANGE = (255, 149, 0)
-RED = (255, 59, 48)
+GREEN = (0, 174, 66)
+ORANGE = (217, 119, 87)
+RED = (193, 46, 31)
 PURPLE = (175, 82, 222)
 TEAL = (48, 176, 199)
 INDIGO = (88, 86, 214)
 PINK = (255, 45, 85)
-YELLOW = (255, 204, 0)
+YELLOW = (244, 238, 42)
 GRAY = (142, 142, 147)
 PALETTE = [BLUE, GREEN, ORANGE, PURPLE, TEAL, PINK, INDIGO, RED]   # default tile colors
 
@@ -149,7 +149,7 @@ def card(surface, rect, color=CARD, radius=18, shadow_on=True, border=True):
 def _gradient_tile(S, base):
     """A square of S pixels with the soft top-to-bottom gradient icons sit on."""
     tile = pygame.Surface((S, S), pygame.SRCALPHA)
-    top, bottom = _mix(base, (255, 255, 255), 0.22), _mix(base, (0, 0, 0), 0.10)
+    top, bottom = _mix(base, (255, 255, 255), 0), _mix(base, (0, 0, 0), 0)
     for y in range(S):
         pygame.draw.line(tile, _mix(top, bottom, y / (S - 1)), (0, y), (S, y))
     return tile

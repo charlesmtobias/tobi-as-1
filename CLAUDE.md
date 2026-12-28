@@ -100,6 +100,8 @@ apps/picture_frame/ photo slideshow or a single full-screen photo
 pictures/           the photos the Picture Frame shows (not in git)
 status_server.py    background receiver for status messages (see below)
 timekeeping.py      shared clock settings, time formats, timers, alarms
+osk.py              on-screen keyboard for touch, joystick, and a real keyboard
+wifi.py             find, join, and forget Wi-Fi networks (NetworkManager)
 tools/              claude_status_hook.py runs on the owner's other computer;
                     the *_boot.sh and start_launcher.sh scripts run on this device
 state/              runtime data (status, password); not in git
@@ -267,8 +269,19 @@ brightness and restart or shut down.
   changed with `sudo -n timedatectl set-timezone`, which only works when the
   user has passwordless sudo (the Raspberry Pi OS default). If it says it needs
   admin rights, run `sudo timedatectl set-timezone <Zone>` over SSH instead.
-- Not built yet: changing Wi-Fi from the screen (needs an on-screen keyboard)
-  and sound volume (waits for the audio board).
+- **Wi-Fi.** Network > Join a Wi-Fi network scans (in the background), lists nearby
+  networks with signal bars and a lock for secured ones, and joins one. A secured
+  network asks for its password on the on-screen keyboard (8+ characters, hidden
+  until Show is pressed). A saved network rejoins with its stored password, and
+  "Other network..." handles hidden networks. A join that fails removes the
+  half-made entry and returns to the previous network, then reports which network
+  the device is on. A wrong password offers Try again. Network > Saved networks
+  forgets remembered networks (asks first, defaulting to Cancel). All of this goes
+  through `wifi.py`, which uses `nmcli`, retrying with `sudo -n` if it is not allowed.
+  Joining a network can drop an SSH session that runs over Wi-Fi.
+- Test Wi-Fi without a Pi: `DESK_SETTINGS_DRY_RUN=1` (or `DESK_WIFI_FAKE=1`) swaps in
+  pretend networks; any password starting with "wrong" is rejected.
+- Not built yet: sound volume (waits for the audio board).
 
 ## Picture Frame
 
@@ -292,6 +305,23 @@ their own. Copy photos over with, for example,
 - An unreadable photo is skipped and remembered until the file changes.
 - Not built: albums, a way to choose a photo from a grid, uploading from a phone
   browser, or starting the frame automatically after the screen sits idle.
+
+## On-screen keyboard
+
+`osk.py` is a reusable text-entry screen. Apps that need text (a note, a name) should
+use it, not write their own:
+
+```python
+import osk
+kb = osk.Keyboard("Note title", prompt="Optional hint", secret=False, min_len=0, max_len=63)
+# every frame:  kb.draw(screen)
+# input:        kb.act("UP"|"DOWN"|"LEFT"|"RIGHT"|"A"|"SELECT"|"B"),  kb.tap(pos),  kb.key(pygame_keydown_event)
+# when finished: kb.result == ("done", text) or ("cancel", None)   (None while typing)
+```
+
+On the joystick, A or SELECT types the highlighted key and B is backspace. Shift is
+one letter, twice is caps lock, and "?123" switches to symbols. `secret=True` shows
+stars until Show is pressed.
 
 ## Clock app and timers
 
@@ -337,6 +367,14 @@ The device is meant to boot straight into the launcher, with no desktop visible.
   desk-status`, and the launcher can be restarted by rebooting.
 - The launcher re-applies the saved brightness each time it starts, because the
   screen resets to full brightness at boot.
+- Switching apps is seamless: the launcher keeps its own window up behind an app
+  (the app's window opens on top and covers it), so the desktop is never seen, and a
+  small spinner shows on the icon while the app loads. If that ever misbehaves
+  (for example the launcher appears on top of an app), `DESK_RELEASE_SCREEN=1` in
+  the launcher's environment goes back to closing its window while an app runs.
+- After returning from an app the launcher ignores presses for half a second, and
+  `Controls` does not report a button that was already held when it started. Together
+  these stop holding A + B to leave an app from reopening that same app.
 - When changing the launcher, test it with `DESK_WINDOWED=1 python3 launcher.py`
   first. A launcher that crashes at boot falls back to the desktop after a few
   tries, so a mistake will not lock anyone out.
@@ -345,7 +383,7 @@ The device is meant to boot straight into the launcher, with no desktop visible.
 
 1. **Notes:** hold TALK to record a voice note, transcribe it, and save it to a
    file that syncs to the owner's main computer.
-2. Changing Wi-Fi from the screen, and sound volume.
+2. Sound volume (waits for the audio board).
 
 ## Known unknowns (update this file when verified)
 

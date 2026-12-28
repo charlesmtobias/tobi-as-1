@@ -32,6 +32,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 import pygame
@@ -46,17 +47,22 @@ APPS_DIR = os.path.join(ROOT, "apps")
 
 COLUMNS = 6
 
+# Normally the launcher keeps its window up behind an app, so switching apps never
+# shows the desktop. If that ever misbehaves, DESK_RELEASE_SCREEN=1 goes back to
+# closing the launcher's window while an app runs.
+RELEASE_SCREEN = bool(os.environ.get("DESK_RELEASE_SCREEN"))
+
 # Icons for the apps that ship with the device (matched by folder name).
 # An app can override these with ICON and ICON_COLOR in its own file.
 # Colors are named, not copied, so they follow light and dark mode (GRAPHITE changes).
 BUILTIN_ICONS = {
-    "status":    ("status", "GREEN"),
+    "status":    ("status", "ORANGE"),
     "settings":  ("settings", "GRAY"),
-    "hello":     ("hello", "ORANGE"),
+    "hello":     ("hello", "BLUE"),
     "asteroids": ("asteroids", "GRAPHITE"),
-    "clock":     ("clock", "GRAPHITE"),
+    "clock":     ("clock", "RED"),
     "notes":     ("notes", "YELLOW"),
-    "picture_frame": ("photos", "PINK"),
+    "picture_frame": ("photos", "GREEN"),
 }
 
 CLAUDE_LABELS = {"needs_you": "Needs you", "working": "Working", "done": "Done", "idle": "Idle"}
@@ -111,21 +117,27 @@ def discover_apps():
     return apps
 
 
-def run_app(app):
-    """Run an app to completion. Returns an error string, or None if it
-    exited cleanly (including the A + B exit combo)."""
+def run_app(app, tick=None):
+    """Run an app to completion. Returns an error string, or None if it exited
+    cleanly (including the A + B exit combo). While it runs, tick() is called
+    about ten times a second, so the launcher can keep its own window alive."""
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
-    result = subprocess.run(
-        [sys.executable, app["path"]],
-        cwd=app["dir"], env=env,
-        stderr=subprocess.PIPE, text=True,
-    )
-    if result.stderr:
-        sys.stderr.write(result.stderr)
-    if result.returncode != 0:
-        lines = [ln for ln in result.stderr.splitlines() if ln.strip()]
-        return lines[-1] if lines else "exited with code %d" % result.returncode
+    with tempfile.TemporaryFile("w+") as errors:
+        process = subprocess.Popen([sys.executable, app["path"]], cwd=app["dir"], env=env,
+                                   stderr=errors, text=True)
+        while process.poll() is None:
+            if tick:
+                tick()
+            else:
+                time.sleep(0.05)
+        errors.seek(0)
+        text = errors.read()
+    if text:
+        sys.stderr.write(text)
+    if process.returncode != 0:
+        lines = [ln for ln in text.splitlines() if ln.strip()]
+        return lines[-1] if lines else "exited with code %d" % process.returncode
     return None
 
 
@@ -199,6 +211,10 @@ class Home:
         self._clock_read = 0.0
         self.alarm = None               # name of a finished timer waiting to be dismissed
         self._last_chime = 0.0
+        self.centers = {}               # app index -> middle of its icon, from the last draw
+        self.opening = None             # index of the app being started (shows a spinner)
+        self.opening_started = 0.0
+        self.ready_at = 0.0             # ignore presses until then (just back from an app)
 
     def clock_app_index(self):
         for i, app in enumerate(self.apps):
@@ -225,6 +241,37 @@ class Home:
             tk.save_clock(self.clock)
             self.alarm = None
             self._clock_read = 0.0
+
+    def opening_ticker(self, app):
+        """A function for run_app: keeps this window alive and animated while the
+        app starts up and runs. The app's own window opens on top of ours, and
+        covers it, so nothing but the app is ever seen; when the app closes we
+        are already there."""
+        self.opening = self.apps.index(app)
+        self.opening_started = time.time()
+
+        def tick():
+            pygame.event.get()                      # keep the window responsive; taps are ignored
+            self.draw()
+            time.sleep(0.07 if time.time() - self.opening_started < 4 else 0.5)
+        return tick
+
+    def draw_opening(self, L):
+        center = self.centers.get(self.opening)
+        if center is None:
+            return
+        tile = L["tile"]
+        shade = pygame.Surface((tile, tile), pygame.SRCALPHA)
+        pygame.draw.rect(shade, (10, 10, 14, 220), shade.get_rect(), border_radius=int(tile * 0.225))
+        self.screen.blit(shade, (center[0] - tile // 2, center[1] - tile // 2))
+        head = int((time.time() - self.opening_started) * 12) % 12
+        radius = int(tile * 0.26)
+        for i in range(12):
+            angle = i * 6.28318 / 12 - 1.5708
+            level = 255 - int(((head - i) % 12) * 17)
+            pygame.draw.circle(self.screen, (level, level, level),
+                               (center[0] + int(radius * math.cos(angle)), center[1] + int(radius * math.sin(angle))),
+                               max(3, int(tile * 0.04)))
 
     def refresh_apps(self):
         self.apps = discover_apps()
@@ -289,6 +336,8 @@ class Home:
         self.draw_bottom(L)
         if self.alarm:
             self.draw_alarm(L)
+        if self.opening is not None:
+            self.draw_opening(L)
         pygame.display.flip()
 
     def pill(self, right, y, height, dot_color, text, font):
@@ -354,6 +403,7 @@ class Home:
             offset = (cols - len(items)) * L["col_w"] // 2 if centered else 0
             cx = L["pad"] + offset + col * L["col_w"] + L["col_w"] // 2
             x, y = cx - tile // 2, top + row * L["row_pitch"]
+            self.centers[index] = (cx, y + tile // 2)
             selected = index == self.sel
 
             self.screen.blit(theme.shadow(tile, tile, int(tile * 0.225), alpha=34),
@@ -404,7 +454,7 @@ class Home:
             for p in range(pages):
                 color = theme.TEXT if p == current else theme.DOT_INACTIVE
                 pygame.draw.circle(self.screen, color, (x0 + p * spacing, h - int(h * 0.07)), radius)
-        self.screen.blit(small.render("Joystick to move, press it to open", True, theme.DIM),
+        self.screen.blit(small.render("", True, theme.DIM),
                          (margin, h - int(h * 0.075)))
         if self.message and pygame.time.get_ticks() < self.message[1]:
             image = small.render(self.message[0][:90], True, theme.TEXT_RED)
@@ -449,17 +499,24 @@ def main():
                             home.sel = index
                             launch = home.apps[index]
 
+            if launch and time.time() < home.ready_at:
+                launch = None                       # just back from an app: ignore stray presses
+
             if launch:
-                # Hand the screen and buttons to the app, then take them back.
-                controls.close()
-                pygame.display.quit()
-                error = run_app(launch)
-                screen = hardware.open_screen("Desk")
-                home.screen = screen
-                theme.reload()              # Settings may have switched light / dark mode
+                controls.close()                    # the app takes over the buttons
+                if RELEASE_SCREEN:
+                    pygame.display.quit()
+                    error = run_app(launch)
+                    screen = hardware.open_screen("Desk")
+                    home.screen = screen
+                else:
+                    error = run_app(launch, tick=home.opening_ticker(launch))
+                theme.reload()                      # Settings may have switched light / dark mode
                 controls = hardware.Controls(exit_combo=False)
                 pygame.event.clear()
-                home.refresh_apps()         # pick up apps added meanwhile
+                home.opening = None
+                home.ready_at = time.time() + 0.5
+                home.refresh_apps()                 # pick up apps added meanwhile
                 home.message = None
                 if error:
                     home.message = ("%s: %s" % (launch["name"], error),

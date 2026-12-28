@@ -117,6 +117,11 @@ class Controls:
     arrives while pins are being released, which silently killed every button
     after the launcher handed the pins to an app. Do not add them back.
 
+    A button that is already held when Controls() is created is NOT reported as a
+    press. It counts as down (is_down) until it is released, and only a fresh press
+    after that makes an event. Without this, holding A + B to leave an app made the
+    launcher see "A pressed" at once and reopen the app you had just left.
+
     Only ONE process can hold the buttons at a time. Create a single
     Controls per process. The launcher closes its own before starting an
     app and makes a new one when the app exits.
@@ -143,8 +148,17 @@ class Controls:
             print("hardware: gpiozero not available, controls disabled")
             return
         self._claim_pins()
+        time.sleep(0.01)                    # let the pull-ups settle before the first look
+        self._down = {name: self._reading(device) for name, device in self._devices.items()}
         self._thread = threading.Thread(target=self._poll, args=(bounce,), daemon=True)
         self._thread.start()
+
+    @staticmethod
+    def _reading(device):
+        try:
+            return bool(device.is_active)
+        except Exception:
+            return False
 
     def _claim_pins(self, attempts=15):
         """Claim every pin, retrying for a few seconds. Another process may
@@ -165,7 +179,7 @@ class Controls:
 
     def _poll(self, bounce):
         needed = max(1, round(bounce / POLL_SECONDS))    # samples that must agree
-        stable = {name: False for name in self._devices}
+        stable = dict(self._down)           # what is held right now is not a new press
         changing = {name: 0 for name in self._devices}
         combo_since = None
         while not self._stop.wait(POLL_SECONDS):
