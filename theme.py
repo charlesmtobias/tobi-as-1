@@ -1,4 +1,4 @@
-"""theme.py - the shared look of the device: a light, Apple-style theme.
+"""theme.py - the shared look of the device.
 
 The launcher, Settings, Status, and Hello all use this so they match. A new
 app should use it too (import theme) unless it wants its own style, as games
@@ -10,7 +10,7 @@ usually do.
     font = theme.font(36, bold=True)               # a clean system font
     icon = theme.make_icon(144, theme.GREEN, "status", "S")
 
-Colors follow Apple's system palette. Text on a card or background uses TEXT
+Text on a card or background uses TEXT
 and DIM; text on an ACCENT or colored fill uses TEXT_ON_ACCENT.
 
 There is a light and a dark mode (Settings > Display). The neutral colors (BG_*,
@@ -63,9 +63,9 @@ globals().update(LIGHT)                    # defaults; the saved mode is applied
 TEXT_ON_ACCENT = (255, 255, 255)
 
 # Bright colors, the same in both modes.
-ACCENT = (10, 41, 137)
+ACCENT = (27, 71, 147)
 BLUE = ACCENT
-GREEN = (0, 174, 66)
+GREEN = (11, 218, 81)
 ORANGE = (217, 119, 87)
 RED = (193, 46, 31)
 PURPLE = (175, 82, 222)
@@ -134,7 +134,7 @@ def shadow(width, height, radius=18, alpha=40):
     return _shadow_cache[key]
 
 
-def card(surface, rect, color=CARD, radius=18, shadow_on=True, border=True):
+def card(surface, rect, color=CARD, radius=18, shadow_on=False, border=True):
     """Draw a rounded card, with a soft shadow and a hairline border."""
     if shadow_on:
         surface.blit(shadow(rect.width, rect.height, radius), (rect.x - BLUR, rect.y - BLUR + 6))
