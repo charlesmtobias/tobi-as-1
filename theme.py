@@ -229,6 +229,71 @@ def _outline(surface, color, points, width):
         pygame.draw.circle(surface, color, point, max(1, width // 2))
 
 
+# Rough coastlines as (longitude, latitude), for the globe icon. They are seen
+# from over the Atlantic (GLOBE_VIEW) and rounded into curves by _smooth().
+GLOBE_VIEW = (-35, 22)
+CONTINENTS = [
+    # North America
+    [(-168, 66), (-156, 71), (-140, 70), (-125, 70), (-110, 68), (-95, 68), (-90, 64), (-94, 60),
+     (-92, 57), (-85, 55), (-80, 52), (-78, 58), (-77, 62), (-70, 61), (-64, 60), (-61, 55), (-56, 52),
+     (-60, 47), (-66, 45), (-70, 42), (-74, 40), (-76, 35), (-81, 31), (-80, 26), (-82, 27), (-84, 30),
+     (-89, 30), (-94, 29), (-97, 26), (-97, 22), (-94, 18), (-90, 21), (-87, 21), (-88, 16), (-84, 15),
+     (-83, 10), (-79, 9), (-80, 7), (-83, 8), (-86, 12), (-92, 15), (-96, 16), (-105, 20), (-110, 24),
+     (-112, 30), (-117, 32), (-121, 35), (-124, 40), (-124, 46), (-125, 49), (-130, 54), (-135, 58),
+     (-140, 60), (-150, 61), (-155, 58), (-160, 58), (-165, 62)],
+    # Greenland
+    [(-73, 78), (-60, 82), (-35, 83), (-20, 80), (-20, 72), (-25, 68), (-40, 65), (-43, 60), (-50, 64),
+     (-54, 68), (-58, 75), (-68, 77)],
+    # South America
+    [(-77, 8), (-72, 12), (-63, 11), (-60, 8), (-52, 5), (-50, 0), (-44, -2), (-35, -5), (-35, -9),
+     (-39, -15), (-40, -22), (-48, -26), (-53, -34), (-58, -38), (-62, -40), (-65, -45), (-68, -50),
+     (-69, -55), (-73, -53), (-74, -45), (-73, -38), (-71, -30), (-70, -20), (-75, -15), (-81, -5),
+     (-80, 0), (-78, 3)],
+    # Europe and western Asia
+    [(-10, 36), (-9, 43), (-2, 44), (-5, 48), (0, 49), (2, 51), (5, 53), (8, 54), (8, 57), (5, 58),
+     (5, 62), (14, 68), (20, 70), (28, 71), (40, 68), (60, 68), (75, 70), (75, 45), (50, 45), (40, 41),
+     (30, 41), (27, 37), (23, 36), (20, 40), (19, 42), (13, 45), (16, 41), (18, 40), (16, 38), (12, 38),
+     (8, 44), (3, 43), (0, 39), (-2, 37), (-6, 36)],
+    # Great Britain
+    [(-5, 50), (1, 51), (2, 53), (-2, 56), (-3, 58.5), (-6, 58), (-5, 55), (-3, 54), (-4, 52)],
+    # Africa
+    [(-17, 21), (-10, 30), (-6, 36), (10, 37), (11, 33), (20, 31), (32, 31), (34, 28), (38, 20),
+     (43, 12), (51, 12), (51, 10), (48, 5), (42, -1), (40, -10), (40, -15), (35, -24), (33, -27),
+     (28, -33), (20, -35), (18, -32), (14, -23), (12, -13), (13, -6), (9, -1), (9, 4), (5, 5), (-4, 5),
+     (-8, 4), (-13, 8), (-17, 14)],
+    # Arabia
+    [(34, 28), (39, 21), (43, 13), (45, 13), (52, 16), (57, 19), (59, 22), (56, 26), (51, 25),
+     (48, 30), (36, 33)],
+]
+
+
+def _globe_point(lon, lat):
+    """Where a place appears on the globe icon, as (x, y) from -1 to 1 (y down).
+    Places on the far side are pulled onto the rim, which hides them."""
+    lon0, lat0 = map(math.radians, GLOBE_VIEW)
+    lon, lat = math.radians(lon), math.radians(lat)
+    x = math.cos(lat) * math.sin(lon - lon0)
+    y = math.cos(lat0) * math.sin(lat) - math.sin(lat0) * math.cos(lat) * math.cos(lon - lon0)
+    if math.sin(lat0) * math.sin(lat) + math.cos(lat0) * math.cos(lat) * math.cos(lon - lon0) < 0:
+        length = math.hypot(x, y) or 1
+        x, y = x / length, y / length
+    return x, -y
+
+
+def _smooth(points, steps=6):
+    """A closed Catmull-Rom curve through points, as a list of many points."""
+    out = []
+    n = len(points)
+    for i in range(n):
+        p0, p1, p2, p3 = (points[(i + k) % n] for k in (-1, 0, 1, 2))
+        for j in range(steps):
+            t = j / steps
+            t2, t3 = t * t, t * t * t
+            out.append(tuple(0.5 * (2 * p1[k] + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2
+                                    + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3) for k in (0, 1)))
+    return out
+
+
 def draw_glyph(surface, name, bg, letter="?"):
     """Draw an app symbol centered on a square surface, in a 100 x 100 grid of
     units (u). bg is the tile color, used for the 'holes' in some symbols."""
@@ -268,17 +333,13 @@ def draw_glyph(surface, name, bg, letter="?"):
         pygame.draw.polygon(surface, white, pts)
         pygame.draw.circle(surface, white, (cx, cy), int(root * u))
         pygame.draw.circle(surface, hole, (cx, cy), int(10 * u))
-    elif name in ("globe", "hello"):                # a flat globe: white land inside a white ring
+    elif name in ("globe", "hello"):                # the Atlantic side of the Earth, in white
         radius = int(33 * u)
 
         def paint(layer):
-            for shape in ([(24, 30), (33, 23), (45, 24), (50, 30), (45, 35), (42, 43), (36, 47), (30, 42), (25, 37)],
-                          [(40, 52), (47, 51), (51, 57), (48, 66), (43, 77), (39, 69), (38, 60)],
-                          [(56, 27), (64, 25), (71, 29), (67, 35), (60, 36), (58, 40), (63, 43), (69, 46),
-                           (71, 55), (67, 64), (62, 72), (58, 66), (56, 56), (54, 48), (55, 40)],
-                          [(71, 29), (80, 31), (85, 39), (79, 44), (72, 40)],
-                          [(70, 64), (77, 62), (81, 68), (74, 72), (69, 69)]):
-                pygame.draw.polygon(layer, white, [P(x, y) for x, y in shape])
+            for shape in CONTINENTS:
+                points = [_globe_point(lon, lat) for lon, lat in shape]
+                pygame.draw.polygon(layer, white, [(cx + x * radius, cy + y * radius) for x, y in _smooth(points, 3)])
         _masked_circle(surface, (cx, cy), radius, paint)
         pygame.draw.circle(surface, white, (cx, cy), radius, line)
     elif name == "asteroids":                       # thin white vector lines on black
