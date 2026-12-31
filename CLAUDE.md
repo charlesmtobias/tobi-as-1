@@ -276,7 +276,8 @@ Shows what Claude Code is doing on the owner's computer. Three parts:
 ```
 tools/claude_status_hook.py   runs on the OWNER'S COMPUTER, called by Claude Code hooks
 status_server.py              runs on this device, receives the messages
-apps/status/app.py            the Status app: status color + chime, plan usage, allow / deny
+apps/status/app.py            the Status app: status color (a grid of tiles for several
+                              sessions) + chime, plan usage, allow / deny
 ```
 
 - The hook script sends `{"session", "project", "state"}` to the receiver with

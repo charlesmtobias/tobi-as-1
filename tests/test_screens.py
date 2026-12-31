@@ -381,6 +381,11 @@ def test_status(screen, frozen, dark):
                      "project": "project-%d" % i} for i in range(6)}
     status.render(screen, fonts, many, True, FIXED_EPOCH)
     check("status_many_%s" % mode, screen)
+    for count in (2, 4):
+        some = {str(i): {"state": ("needs_you", "working", "done", "idle")[i], "since": FIXED_EPOCH - 90 * i,
+                         "project": "project-with-a-long-name-%d" % i} for i in range(count)}
+        status.render(screen, fonts, some, True, FIXED_EPOCH)
+        check("status_grid_%d_%s" % (count, mode), screen)
     usage = {"limits": {"five_hour": {"used_percentage": 37.4, "resets_at": FIXED_EPOCH + 8100},
                         "seven_day": {"used_percentage": 93, "resets_at": FIXED_EPOCH + 3 * 86400}},
              "updated": FIXED_EPOCH - 120}

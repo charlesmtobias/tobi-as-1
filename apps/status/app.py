@@ -8,8 +8,8 @@ the top of the screen with one color:
     green   Done        finished its turn
     light   Idle        nothing happening
 
-If several sessions are open, the one that most needs attention is shown
-large and the others are listed below it. A short chime plays when the
+If several sessions are open, the top of the screen becomes a grid with a
+tile for each, colored by its state, the ones that most need attention first. A short chime plays when the
 state changes to "Needs you" or "Done". YELLOW turns the chime on and off.
 
 When Claude asks permission to use a tool (and the hook script on the computer
@@ -192,7 +192,64 @@ def make_fonts(height):
         "big": theme.font(int(height * 0.075), bold=True),
         "mid": theme.font(int(height * 0.055)),
         "small": theme.font(int(height * 0.040)),
+        "tile": theme.font(int(height * 0.058), bold=True),
     }
+
+
+GRID_MAX = 6                    # tiles in the session grid; past this the last says "+N more"
+
+
+def fit(font, text, width):
+    """text, shortened with "..." if needed to fit in width pixels."""
+    if font.size(text)[0] <= width:
+        return text
+    while text and font.size(text + "...")[0] > width:
+        text = text[:-1]
+    return text + "..."
+
+
+def grid_layout(count):
+    """(columns, rows) for this many tiles."""
+    if count <= 3:
+        return count, 1
+    if count == 4:
+        return 2, 2
+    return 3, 2
+
+
+def session_grid(screen, fonts, items, now, area):
+    """One tile per session, most urgent first, in area."""
+    w, h = screen.get_size()
+    tiles = items if len(items) <= GRID_MAX else items[:GRID_MAX - 1]
+    extra = len(items) - len(tiles)
+    cols, rows = grid_layout(len(tiles) + (1 if extra else 0))
+    gap = int(w * 0.02)
+    tw = (area.width - gap * (cols - 1)) // cols
+    th = (area.height - gap * (rows - 1)) // rows
+    big = fonts["big"] if rows == 1 or cols < 3 else fonts["tile"]
+    for i in range(len(tiles) + (1 if extra else 0)):
+        rect = pygame.Rect(area.x + (i % cols) * (tw + gap), area.y + (i // cols) * (th + gap), tw, th)
+        if i == len(tiles):                                     # the "+N more" tile
+            theme.card(screen, rect, theme.CARD)
+            ui.blit_center(screen, big.render("+%d more" % extra, True, theme.DIM), rect.center)
+            continue
+        session = tiles[i]
+        state = session["state"]
+        idle = state == "idle"
+        if idle:
+            theme.card(screen, rect, theme.CARD)
+        else:
+            pygame.draw.rect(screen, COLORS[state], rect, border_radius=int(h * 0.03))
+        fg, sub = (theme.TEXT, theme.DIM) if idle else (WHITE, LIGHT)
+        pad = int(w * 0.02)
+        name = big.render(fit(big, session.get("project") or "Claude Code", tw - 2 * pad), True, fg)
+        label = fonts["mid"].render(LABELS[state], True, fg)
+        detail = phrase(state, now - session.get("since", now))
+        lines = [name, label] + ([fonts["small"].render(detail, True, sub)] if detail else [])
+        y = rect.centery - sum(line.get_height() for line in lines) // 2
+        for line in lines:
+            ui.blit_center(screen, line, (rect.centerx, y + line.get_height() // 2))
+            y += line.get_height()
 
 
 def request_card(screen, fonts, card, request, now):
@@ -233,24 +290,25 @@ def render(screen, fonts, sessions, chime_on, now, usage=None, request=None, not
     sub = theme.DIM if idle else LIGHT        # secondary text on the status band
     band = pygame.Rect(0, 0, w, int(h * 0.55))
     screen.blit(theme.background((w, h)), (0, 0))
-    screen.fill(theme.IDLE_BG if idle else COLORS[state], band)
+    if others:                                  # several sessions: a tile for each
+        area = pygame.Rect(int(w * 0.05), int(h * 0.04), int(w * 0.90), int(h * 0.50))
+        session_grid(screen, fonts, [top] + others, now, area)
+    else:
+        screen.fill(theme.IDLE_BG if idle else COLORS[state], band)
 
     def center(text, font, y, color=None):
         ui.blit_hcenter(screen, font.render(text, True, color or fg), y)
 
-    # The status band: the session that most needs attention, and the others.
-    center(LABELS[state], fonts["huge"], int(h * 0.04))
-    if top:
-        center((top.get("project") or "Claude Code")[:40], fonts["big"], int(h * 0.245))
-        detail = phrase(state, now - top.get("since", now))
-        if detail:
-            center(detail, fonts["mid"], int(h * 0.335), sub)
-    else:
-        center("No Claude sessions yet", fonts["mid"], int(h * 0.28), sub)
-    if others:
-        names = ["%s: %s" % ((s.get("project") or "session")[:18], LABELS[s["state"]]) for s in others[:2]]
-        more = "  +%d more" % (len(others) - 2) if len(others) > 2 else ""
-        center("Also  " + "   ".join(names) + more, fonts["small"], int(h * 0.445), sub)
+    # The status band, for one session (or none).
+    if not others:
+        center(LABELS[state], fonts["huge"], int(h * 0.04))
+        if top:
+            center((top.get("project") or "Claude Code")[:40], fonts["big"], int(h * 0.245))
+            detail = phrase(state, now - top.get("since", now))
+            if detail:
+                center(detail, fonts["mid"], int(h * 0.335), sub)
+        else:
+            center("No Claude sessions yet", fonts["mid"], int(h * 0.28), sub)
 
     # The usage card: the plan limits, with when each resets. A permission
     # request takes its place while it waits.

@@ -125,6 +125,29 @@ def test_status_main_reads_usage(status, monkeypatch):
     assert seen and seen[0] is usage
 
 
+def test_status_grid_helpers(status, screen):
+    assert [status.grid_layout(n) for n in (1, 2, 3, 4, 5, 6)] == [(1, 1), (2, 1), (3, 1), (2, 2), (3, 2), (3, 2)]
+    font = status.make_fonts(screen.get_height())["mid"]
+    assert status.fit(font, "short", 1000) == "short"
+    cut = status.fit(font, "a-very-long-project-name-indeed", 120)
+    assert cut.endswith("...") and font.size(cut)[0] <= 120
+
+
+def test_status_grid_for_several_sessions(status, screen, monkeypatch):
+    drawn = []
+    real = status.session_grid
+    monkeypatch.setattr(status, "session_grid", lambda s, f, items, now, area: (drawn.append(items), real(s, f, items, now, area)))
+    fonts = status.make_fonts(screen.get_height())
+    one = {"a": {"state": "working", "project": "p", "since": 0}}
+    status.render(screen, fonts, one, True, 10)
+    assert drawn == []                                            # one session: the big band
+    many = {str(i): {"state": ("idle", "done", "working", "needs_you")[i % 4], "project": "p%d" % i, "since": i}
+            for i in range(9)}
+    status.render(screen, fonts, many, True, 100)
+    assert [s["state"] for s in drawn[0][:3]] == ["needs_you", "needs_you", "working"]   # most urgent first
+    assert len(drawn[0]) == 9
+
+
 def test_status_permission_card(status, screen):
     fonts = status.make_fonts(screen.get_height())
     request = {"id": "r1", "tool": "Bash", "project": "desk", "detail": "x" * 400, "asked": 0, "expires": 30}
