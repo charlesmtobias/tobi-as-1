@@ -91,6 +91,7 @@ Other connections, none of which are available to apps:
 hardware.py         hardware layer: pins, controls, screen, audio
 launcher.py         the home screen the device boots into: a grid of app icons
 theme.py            the shared light, Apple-style look (colors, fonts, cards, icons)
+ui.py               shared main loop, key map, tap hit-testing, rows, buttons, switches
 apps/<name>/app.py  one folder per app; run as its own process
 apps/hello/         a minimal example to copy
 apps/status/        the Claude status display
@@ -105,6 +106,7 @@ wifi.py             find, join, and forget Wi-Fi networks (NetworkManager)
 tools/              claude_status_hook.py runs on the owner's other computer;
                     the *_boot.sh and start_launcher.sh scripts run on this device
 state/              runtime data (status, password); not in git
+tests/              the pytest suite (see "Tests" below)
 ```
 
 To add an app: make `apps/<name>/app.py` and put `NAME = "Label"` near the top
@@ -174,6 +176,12 @@ when it starts. Only the launcher and Settings switch live, by calling
 `theme.reload()`. The bright colors (`theme.ACCENT`, `GREEN`, `ORANGE`, ...) are
 the same in both modes. To test a mode, run with `DESK_THEME=dark` or
 `DESK_THEME=light`.
+
+`ui.py` has the pieces the utility apps share, so a new app need not copy them:
+`ui.run(...)` (the per-frame loop: buttons, events, draw, flip), `ui.NAV_KEYS`
+(arrows, SPACE / ENTER as A, BACKSPACE / LEFT CTRL as B), `ui.hit(taps, pos)` for
+touch, and `ui.row`, `ui.pill_button`, `ui.switch`, `ui.progress_bar`, `ui.shade`
+for drawing in the theme. Hello deliberately keeps a plain loop, as the example.
 
 Games and full-screen visuals may use their own style (Asteroids is black with
 white vector lines on purpose). Keep text large and touch targets big.
@@ -248,6 +256,11 @@ apps/status/app.py            the Status app: full-screen color + chime
   settings, so they will not report status.
 
 ## Settings app
+
+The app is split over a few files in `apps/settings/`: `app.py` (moving between
+pages, input, `main()`), `settings_pages.py` (Display, Time, Power, info pages),
+`settings_wifi.py` (Network and Wi-Fi), `settings_system.py` (reading device info),
+and `settings_device.py` (brightness, power, time zone).
 
 `apps/settings/app.py` shows the Wi-Fi name and signal, IP address, the SSH
 command to log in, the status receiver's host, port, and password, system
@@ -378,6 +391,20 @@ The device is meant to boot straight into the launcher, with no desktop visible.
 - When changing the launcher, test it with `DESK_WINDOWED=1 python3 launcher.py`
   first. A launcher that crashes at boot falls back to the desktop after a few
   tries, so a mistake will not lock anyone out.
+
+## Tests
+
+`python3 -m pytest` runs the suite headless on any computer (SDL's dummy driver,
+`DESK_WINDOWED`, `DESK_SETTINGS_DRY_RUN`, and a temporary `DESK_STATE_DIR`). It
+covers the shared modules, hardware `Controls` with a pretend GPIO, each app's
+logic and main loop, and starts every app as its own process. Run it before and
+after any change.
+
+`tests/test_screens.py` compares every screen pixel for pixel (by hash) with
+recorded pictures, so a refactor that changes what is drawn fails. The pictures
+are kept per pygame version; on a new machine or pygame they are skipped until
+recorded with `DESK_UPDATE_GOLDEN=1 python3 -m pytest tests/test_screens.py` on a
+known-good commit. `DESK_SAVE_SCREENS=<folder>` saves them all as PNGs to look at.
 
 ## Planned (not yet written)
 
