@@ -12,8 +12,11 @@ or pomodoro shows as a small pill, and a finished timer rings here.
 
 Controls:  the joystick moves, GREEN opens, or tap an icon.
            Double-tap the joystick (HOME) inside an app to leave it.
+Rearrange: hold HOME (or hold a finger on an icon) to pick the icon up. The
+           joystick moves it, or tap the place it should go. GREEN or RED puts
+           it down. The order is saved as app_order in state/settings.json.
 Laptop:    DESK_WINDOWED=1 python3 launcher.py
-           Arrow keys move, ENTER or SPACE opens, ESC quits the launcher.
+           Arrow keys move, ENTER or SPACE opens, E picks up, ESC quits.
 
 Giving an app its own icon: near the top of the app's app.py, add
 
@@ -135,7 +138,23 @@ def discover_apps():
                          "glyph": glyph, "color": color, "order": _read_order(path),
                          "image": image if os.path.isfile(image) else None})
     apps.sort(key=lambda a: (a["order"] is None, a["order"] or 0, a["name"].lower()))
-    return apps
+    return apply_saved_order(apps)
+
+
+def folder_of(app):
+    return os.path.basename(app["dir"])
+
+
+def apply_saved_order(apps):
+    """Put apps in the order the owner arranged them (app_order in
+    state/settings.json, a list of folder names). Apps missing from it, such as
+    newly added ones, follow in their usual order."""
+    saved = tk.get_setting("app_order", [])
+    if not isinstance(saved, list):
+        return apps
+    rank = {name: i for i, name in enumerate(saved) if isinstance(name, str)}
+    arranged = sorted((a for a in apps if folder_of(a) in rank), key=lambda a: rank[folder_of(a)])
+    return arranged + [a for a in apps if folder_of(a) not in rank]
 
 
 def run_app(app, tick=None):
@@ -236,6 +255,31 @@ class Home:
         self.opening = None             # index of the app being started (shows a spinner)
         self.opening_started = 0.0
         self.ready_at = 0.0             # ignore presses until then (just back from an app)
+        self.moving = False             # the selected icon is picked up, being rearranged
+
+    # ---- rearranging -----------------------------------------------------------
+    def pick_up(self, index=None):
+        """Start moving an icon (the selected one, or the one at index)."""
+        if self.apps:
+            if index is not None:
+                self.sel = index
+            self.moving = True
+
+    def shift(self, key):
+        """Move the picked-up icon one step with an arrow key."""
+        target = move(self.sel, key, len(self.apps))
+        self.place(target)
+
+    def place(self, index):
+        """Move the picked-up icon to position index."""
+        app = self.apps.pop(self.sel)
+        self.apps.insert(index, app)
+        self.sel = index
+
+    def put_down(self):
+        """Stop moving and save the order."""
+        self.moving = False
+        tk.set_setting("app_order", [folder_of(a) for a in self.apps])
 
     def clock_app_index(self):
         for i, app in enumerate(self.apps):
@@ -386,11 +430,11 @@ class Home:
         self.screen.blit(clock_img, (margin, top))
         self.screen.blit(date_img, (margin, top + clock_img.get_height() - 2))
 
-        clock_index = self.clock_app_index()
+        clock_index = None if self.moving else self.clock_app_index()
         if clock_index is not None:             # tap the time to open the Clock app
             area = pygame.Rect(margin - 12, top - 6, max(clock_img.get_width(), date_img.get_width()) + 24,
                                clock_img.get_height() + date_img.get_height() + 6)
-            self.taps.append((area, clock_index))
+            self.taps.append((area, ("clock", clock_index)))
 
         pill_h, pill_y = int(h * 0.075), int(h * 0.045)
         state = self.claude_state()
@@ -401,7 +445,7 @@ class Home:
         if running:
             timer = self.pill(claude.x - 16, pill_y, pill_h, theme.ACCENT, "%s  %s" % running, font)
             if clock_index is not None:
-                self.taps.append((timer, clock_index))
+                self.taps.append((timer, ("clock", clock_index)))
 
     def draw_grid(self, L):
         w, h, cols, tile = L["w"], L["h"], L["cols"], L["tile"]
@@ -427,11 +471,19 @@ class Home:
             self.centers[index] = (cx, y + tile // 2)
             selected = index == self.sel
 
-            self.screen.blit(theme.shadow(tile, tile, int(tile * 0.225), alpha=34),
-                             (x - theme.BLUR, y - theme.BLUR + 8))
-            self.screen.blit(self.icon(app, tile), (x, y))
-            if selected:
-                self.screen.blit(self.ring(tile), (x - 10, y - 10))
+            if selected and self.moving:                # picked up: bigger, raised, and gently bobbing
+                lifted = int(tile * 1.12)
+                rise = int(tile * 0.08 + tile * 0.03 * math.sin(time.time() * 6))
+                self.screen.blit(theme.shadow(tile, tile, int(tile * 0.225), alpha=55),
+                                 (x - theme.BLUR, y - theme.BLUR + 6))
+                picture = pygame.transform.smoothscale(self.icon(app, tile), (lifted, lifted))
+                self.screen.blit(picture, picture.get_rect(center=(cx, y + tile // 2 - rise)))
+            else:
+                self.screen.blit(theme.shadow(tile, tile, int(tile * 0.225), alpha=34),
+                                 (x - theme.BLUR, y - theme.BLUR + 8))
+                self.screen.blit(self.icon(app, tile), (x, y))
+                if selected:
+                    self.screen.blit(self.ring(tile), (x - 10, y - 10))
 
             font = label_bold if selected else label_normal
             text = fit(app["name"], font, L["col_w"] - 4)
@@ -491,6 +543,7 @@ def main():
     home = Home(screen)
     clock = pygame.time.Clock()
     pressed = None          # the icon a finger went down on; it opens when the finger lifts there
+    touch = ui.Touch()      # a finger held on an icon picks it up
 
     try:
         while True:
@@ -505,6 +558,20 @@ def main():
                             event.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_ESCAPE)):
                         home.dismiss_alarm()
                     continue
+                tapped = touch.event(event, time.time())
+                if home.moving:                 # rearranging: nothing opens
+                    if event.type == pygame.KEYDOWN:
+                        if event.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN):
+                            home.shift(event.key)
+                        elif event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_LCTRL,
+                                           pygame.K_BACKSPACE, pygame.K_ESCAPE):
+                            home.put_down()     # GREEN or RED (or ESC on a laptop)
+                    elif tapped:
+                        index = ui.hit(reversed(home.taps), tapped)
+                        if isinstance(index, int):
+                            home.place(index)   # tap where it should go
+                        home.put_down()
+                    continue
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
                         return
@@ -512,18 +579,25 @@ def main():
                         home.sel = move(home.sel, event.key, len(home.apps))
                     elif home.apps and event.key in (pygame.K_SPACE, pygame.K_RETURN):
                         launch = home.apps[home.sel]
+                    elif event.key == pygame.K_e:       # EDIT: holding HOME
+                        home.pick_up()
                 elif ui.is_tap(event):
                     # Open on the lift, not the touch: the lift must reach this window.
                     # If it went to the app's window instead, SDL would keep waiting
                     # for that finger here and ignore every touch after it.
                     pressed = ui.hit(reversed(home.taps), event.pos)   # the last one drawn wins
-                    if pressed is not None:
+                    if isinstance(pressed, int):
                         home.sel = pressed
                 elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                     index = ui.hit(reversed(home.taps), event.pos)
-                    if index is not None and index == pressed:
-                        launch = home.apps[index]
+                    if tapped and index is not None and index == pressed:
+                        launch = home.apps[index[1] if isinstance(index, tuple) else index]
                     pressed = None
+
+            if not home.alarm and touch.held(time.time()):
+                if isinstance(pressed, int) and not home.moving:
+                    home.pick_up(pressed)       # a finger held on an icon picks it up
+                pressed = None
 
             if launch and time.time() < home.ready_at:
                 launch = None                       # just back from an app: ignore stray presses
@@ -541,6 +615,7 @@ def main():
                 controls = hardware.Controls(home=False)
                 pygame.event.clear()
                 pressed = None
+                touch = ui.Touch()
                 home.opening = None
                 home.ready_at = time.time() + 0.5
                 home.refresh_apps()                 # pick up apps added meanwhile

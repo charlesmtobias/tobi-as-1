@@ -187,7 +187,7 @@ def test_layout_and_taps(screen, monkeypatch):
     home.draw()
     indexes = [index for rect, index in home.taps]
     clock_index = home.clock_app_index()
-    assert indexes == [clock_index] + list(range(len(home.apps)))
+    assert indexes == [("clock", clock_index)] + list(range(len(home.apps)))
     assert set(home.centers) == set(range(len(home.apps)))
 
 
@@ -334,3 +334,64 @@ def test_main_reloads_theme_after_an_app(monkeypatch, launched):
     monkeypatch.setattr(launcher, "run_app", switch_mode)
     run_main(monkeypatch, launcher, [(["GREEN"], [])], fake_time=fake)
     assert theme.is_dark()
+
+
+# ---- rearranging ---------------------------------------------------------------------
+def folders(apps):
+    return [os.path.basename(a["dir"]) for a in apps]
+
+
+DEFAULT_ORDER = ["hello", "status", "asteroids", "picture_frame", "clock", "settings"]
+
+
+def test_saved_order_comes_first_and_new_apps_follow():
+    assert folders(launcher.discover_apps()) == DEFAULT_ORDER
+    tk.set_setting("app_order", ["settings", "gone_app", "hello", 7])
+    assert folders(launcher.discover_apps()) == ["settings", "hello", "status", "asteroids", "picture_frame", "clock"]
+    tk.set_setting("app_order", "nonsense")
+    assert folders(launcher.discover_apps()) == DEFAULT_ORDER
+
+
+def test_rearranging_with_the_buttons(monkeypatch, launched):
+    calls, errors = launched
+    fake = freeze_time(monkeypatch)
+    script = [(["RIGHT"], []), (["EDIT"], []), (["RIGHT"], []), (["RIGHT"], []), (["GREEN"], []),
+              (["GREEN"], [])]
+    run_main(monkeypatch, launcher, script, fake_time=fake)
+    order = ["hello", "asteroids", "picture_frame", "status", "clock", "settings"]
+    assert tk.get_setting("app_order") == order              # Claude moved two places right
+    assert calls == ["Claude"]                               # then GREEN opened it, still selected
+    calls.clear()
+    script = [(["EDIT"], []), (["LEFT"], []), (["RED"], []), (["EDIT"], []), (["EDIT"], []), (["UP"], []),
+              (["RED"], [])]
+    run_main(monkeypatch, launcher, script, fake_time=fake)
+    assert calls == []                                       # nothing opens while rearranging
+    assert tk.get_setting("app_order")[-1] == "hello"        # LEFT from the first wraps to the end
+
+
+def test_rearranging_by_touch(monkeypatch, launched, screen):
+    calls, errors = launched
+    fake = freeze_time(monkeypatch)
+    home = launcher.Home(screen)
+    home.draw()
+    first = [r for r, i in home.taps if i == 0][0]
+    fifth = [r for r, i in home.taps if i == 4][0]
+    script = [([], []), ([], [click(first.center)])] + [([], [])] * 14 + [   # 15 frames at 15 fps: held 1 s
+        ([], [release(first.center)]),                          # the lift after a hold opens nothing
+        ([], [click(fifth.center)]), ([], [release(fifth.center)]),   # tap where it goes
+    ]
+    run_main(monkeypatch, launcher, script, fake_time=fake)
+    assert calls == []
+    assert tk.get_setting("app_order") == ["status", "asteroids", "picture_frame", "clock", "hello", "settings"]
+
+
+def test_holding_the_clock_or_empty_space_picks_nothing_up(monkeypatch, launched, screen):
+    calls, errors = launched
+    fake = freeze_time(monkeypatch)
+    home = launcher.Home(screen)
+    home.draw()
+    time_area = home.taps[0][0]
+    script = [([], []), ([], [click(time_area.center)])] + [([], [])] * 14 + [([], [release(time_area.center)])] + \
+             [([], [click((5, screen.get_height() - 5))])] + [([], [])] * 14 + [([], [release((5, screen.get_height() - 5))])]
+    run_main(monkeypatch, launcher, script, fake_time=fake)
+    assert calls == [] and tk.get_setting("app_order") is None

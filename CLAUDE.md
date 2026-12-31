@@ -223,7 +223,10 @@ ORDER = 7                  # optional: its place on the home screen
 
 Apps with an `ORDER` come first, lowest number first (Hello World 1, Claude 2,
 Asteroids 3, Picture Frame 4, Clock 5, Settings 6); apps without one follow,
-sorted by name. Icons are flat: one tile color and a white symbol.
+sorted by name. The owner can rearrange the icons on the device, which saves
+`app_order` (a list of folder names) in `state/settings.json`; that order wins over
+`ORDER`, and apps not in it (new ones) follow at the end. Icons are flat: one tile
+color and a white symbol.
 
 With no `ICON`, the app gets a colored tile with the first letter of its name,
 and a color is chosen for it automatically. Icons are drawn in code by default.
@@ -237,7 +240,9 @@ it, and the launcher rounds the corners itself. A file over 10 MB, or one that
 is not a readable picture, is ignored and the drawn icon is used.
 
 In the launcher the joystick moves between icons, GREEN opens one, and tapping
-an icon opens it. The top right shows the current
+an icon opens it. Holding HOME (or a finger on an icon) picks the icon up to
+rearrange: it rises and bobs, the joystick moves it, a tap on another icon moves it
+there, and GREEN or RED puts it down and saves the order. Nothing opens meanwhile. The top right shows the current
 Claude status.
 
 ## Developing on a laptop

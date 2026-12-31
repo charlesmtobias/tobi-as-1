@@ -94,6 +94,11 @@ def test_launcher_states(screen, frozen):
     home.opening, home.opening_started = 2, frozen.now - 0.3
     home.draw()
     check("launcher_opening", screen)
+    home.opening, home.message = None, None
+    home.pick_up(1)
+    home.place(3)
+    home.draw()
+    check("launcher_moving", screen)
 
 
 def test_launcher_alarm_and_big_screen(frozen):
