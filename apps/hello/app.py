@@ -42,7 +42,7 @@ MAX_RECORD_SECONDS = 10
 # The joystick, as a cross around SELECT: (column, row) steps from the middle.
 JOYSTICK = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0), "SELECT": (0, 0)}
 # The action buttons, left to right, with their colors (named, read from theme when drawn).
-BUTTONS = [("B", "RED"), ("A", "GREEN"), ("TALK", "YELLOW")]
+BUTTONS = [("TALK", "YELLOW"), ("A", "GREEN"), ("B", "RED")]
 
 
 def make_chime(path):
