@@ -110,11 +110,12 @@ def limit_rows(usage, now):
 
 
 def level_color(percent):
+    """The color of a usage bar: the app's orange, deepening toward red near the limit."""
     if percent >= 90:
         return theme.RED
     if percent >= 70:
-        return theme.ORANGE
-    return theme.ACCENT
+        return tuple((o + r) // 2 for o, r in zip(theme.ORANGE, theme.RED))     # halfway to red
+    return theme.ORANGE
 
 
 def demo_usage(now):

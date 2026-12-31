@@ -110,8 +110,9 @@ def test_status_limit_rows(status, monkeypatch):
 
 def test_status_level_color(status):
     import theme
+    deeper = tuple((o + r) // 2 for o, r in zip(theme.ORANGE, theme.RED))
     assert [status.level_color(p) for p in (0, 69.9, 70, 89, 90, 100)] == \
-        [theme.ACCENT, theme.ACCENT, theme.ORANGE, theme.ORANGE, theme.RED, theme.RED]
+        [theme.ORANGE, theme.ORANGE, deeper, deeper, theme.RED, theme.RED]
 
 
 def test_status_main_reads_usage(status, monkeypatch):
