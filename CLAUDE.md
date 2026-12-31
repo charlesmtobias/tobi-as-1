@@ -385,7 +385,9 @@ brightness and restart or shut down.
   until Show is pressed). A saved network rejoins with its stored password, and
   "Other network..." handles hidden networks. A join that fails removes the
   half-made entry and returns to the previous network, then reports which network
-  the device is on. A wrong password offers Try again. Network > Saved networks
+  the device is on. A wrong password offers Try again. A new password for a saved
+  network is tried with the old entry set aside (renamed, not joining by itself),
+  which is put back if the new one fails. Network > Saved networks
   forgets remembered networks (asks first, defaulting to Cancel). All of this goes
   through `wifi.py`, which uses `nmcli`, retrying with `sudo -n` if it is not allowed.
   Joining a network can drop an SSH session that runs over Wi-Fi.

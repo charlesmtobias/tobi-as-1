@@ -168,7 +168,7 @@ class WifiPages:
         ok, message = wifi.forget(name)
         self.load_saved()
         self.saved_sel = min(self.saved_sel, max(0, len(self.saved) - 1))
-        self.message = message
+        self.message, self.message_ok = message, ok
 
     def update(self):
         """Called every frame: collect the result of a background task."""
@@ -344,5 +344,5 @@ class WifiPages:
                 ui.blit_right(self.screen, tag, rect, 28)
             self.taps.append((rect, ("saved_row", i)))
         if self.message:
-            self.center(self.message, "small", tone("ok"), int(h * 0.86))
+            self.center(self.message, "small", tone("ok") if self.message_ok else tone("bad"), int(h * 0.86))
         self.hint("UP / DOWN choose  |  GREEN forgets the network  |  RED goes back")

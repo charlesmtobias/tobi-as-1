@@ -77,6 +77,7 @@ class App(Pages, WifiPages):
         self.wifi_after = None          # the network we ended up on after a join attempt
         self.confirm_sel = 0            # 0 = Cancel, 1 = Yes
         self.message = ""
+        self.message_ok = True          # the saved-networks page shows a failed forget in red
         self.bye_text = ""
         self.brightness = device.read_brightness()
         self.volume = device.read_volume()

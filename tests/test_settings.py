@@ -413,6 +413,16 @@ def test_forget_saved_network(app):
     assert app_attr("settings", "confirm_title")(app.confirm) == "Forget this network?"
 
 
+def test_failed_forget_is_not_shown_as_done(app, monkeypatch):
+    app.go("saved")
+    monkeypatch.setattr(wifi, "forget", lambda name: (False, "Not allowed to change Wi-Fi"))
+    app.do_forget("HomeNet")
+    assert app.message == "Not allowed to change Wi-Fi" and app.message_ok is False
+    monkeypatch.setattr(wifi, "forget", lambda name: (True, "Forgot HomeNet"))
+    app.do_forget("HomeNet")
+    assert app.message_ok is True
+
+
 def test_saved_page_empty(app, monkeypatch):
     monkeypatch.setattr(wifi, "saved_networks", lambda: [])
     app.go("saved")

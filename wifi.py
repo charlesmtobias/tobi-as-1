@@ -181,12 +181,17 @@ def connect(ssid, password=None, hidden=False, use_saved=False):
     except WifiError:
         before = set()
     previous = active_connection()
+    aside = None                                      # the saved entry, while a new password is tried
     if use_saved and ssid in before:
         args = ["--wait", "40", "connection", "up", "id", ssid]
     else:
-        if password and ssid in before:               # a new password replaces the old entry
-            _nmcli(["connection", "delete", "id", ssid])
-            before.discard(ssid)
+        if password and ssid in before:               # a new password for a saved network
+            aside = set_aside(ssid)
+            if aside:
+                before.discard(ssid)
+            else:                                     # could not keep it: replace it, as before
+                _nmcli(["connection", "delete", "id", ssid])
+                before.discard(ssid)
         args = ["--wait", "40", "device", "wifi", "connect", ssid]
         if password:
             args += ["password", password]
@@ -194,13 +199,36 @@ def connect(ssid, password=None, hidden=False, use_saved=False):
             args += ["hidden", "yes"]
     code, out, err = _nmcli(args, timeout=60)
     if code == 0:
+        if aside:                                     # the new password works: drop the old entry
+            _nmcli(["connection", "delete", "uuid", aside[0]])
         return True, "Connected to %s" % ssid
     message = explain(err or out)
     if ssid not in before:                            # remove the entry that failed
         _nmcli(["connection", "delete", "id", ssid])
+    if aside:                                         # and put the saved one back, password and all
+        uuid, autoconnect = aside
+        _nmcli(["connection", "modify", "uuid", uuid, "connection.id", ssid,
+                "connection.autoconnect", autoconnect])
+        if previous == ssid:                          # it was in use: rejoin it
+            _nmcli(["--wait", "20", "connection", "up", "uuid", uuid], timeout=30)
     if previous and previous != ssid:                 # and go back to where we were
         _nmcli(["--wait", "20", "connection", "up", "id", previous], timeout=30)
     return False, message
+
+
+def set_aside(ssid):
+    """Rename a saved network out of the way (and stop it joining by itself) while a
+    new password is tried, so a wrong one does not lose it. Returns (uuid, the old
+    autoconnect setting) to put it back with, or None if that was not possible."""
+    code, out, err = _nmcli(["-g", "connection.uuid,connection.autoconnect",
+                             "connection", "show", "id", ssid])
+    lines = out.strip().splitlines()
+    if code != 0 or len(lines) < 2 or not lines[0].strip():
+        return None
+    uuid, autoconnect = lines[0].strip(), lines[1].strip() or "yes"
+    code, out, err = _nmcli(["connection", "modify", "uuid", uuid,
+                             "connection.id", ssid + " (saved)", "connection.autoconnect", "no"])
+    return (uuid, autoconnect) if code == 0 else None
 
 
 def forget(name):

@@ -152,8 +152,37 @@ def test_connect_saved_network(nmcli):
     assert ["nmcli", "connection", "delete", "id", "Cafe"] not in nmcli.calls     # kept: it was saved before
 
 
+def set_aside_replies(nmcli):
+    nmcli.replies[("nmcli", "-g")] = (0, "u-123\nyes\n", "")
+    nmcli.replies[("nmcli", "connection", "modify")] = (0, "", "")
+
+
 def test_connect_new_password_replaces_saved_entry(nmcli):
     connect_replies(nmcli, "Cafe:wifi\n", "", (0, "", ""))
+    set_aside_replies(nmcli)
+    assert wifi.connect("Cafe", "newpass1") == (True, "Connected to Cafe")
+    aside = nmcli.calls.index(["nmcli", "connection", "modify", "uuid", "u-123", "connection.id",
+                               "Cafe (saved)", "connection.autoconnect", "no"])
+    join = nmcli.calls.index(["nmcli", "--wait", "40", "device", "wifi", "connect", "Cafe", "password", "newpass1"])
+    assert aside < join
+    assert nmcli.calls[-1] == ["nmcli", "connection", "delete", "uuid", "u-123"]     # the old entry goes
+
+
+def test_wrong_new_password_keeps_the_saved_entry(nmcli):
+    connect_replies(nmcli, "Cafe:wifi\n", "Cafe:wifi\n", (4, "", "Secrets were required"))
+    set_aside_replies(nmcli)
+    assert wifi.connect("Cafe", "wrongpw1") == (False, "Wrong password")
+    assert ["nmcli", "connection", "delete", "uuid", "u-123"] not in nmcli.calls
+    failed = nmcli.calls.index(["nmcli", "connection", "delete", "id", "Cafe"])       # the new, failed entry
+    back = nmcli.calls.index(["nmcli", "connection", "modify", "uuid", "u-123", "connection.id", "Cafe",
+                              "connection.autoconnect", "yes"])
+    assert failed < back
+    assert nmcli.calls[-1] == ["nmcli", "--wait", "20", "connection", "up", "uuid", "u-123"]
+
+
+def test_new_password_when_the_entry_cannot_be_set_aside(nmcli):
+    connect_replies(nmcli, "Cafe:wifi\n", "", (0, "", ""))
+    nmcli.replies[("nmcli", "-g")] = (10, "", "Error")
     assert wifi.connect("Cafe", "newpass1") == (True, "Connected to Cafe")
     delete = nmcli.calls.index(["nmcli", "connection", "delete", "id", "Cafe"])
     join = nmcli.calls.index(["nmcli", "--wait", "40", "device", "wifi", "connect", "Cafe", "password", "newpass1"])
