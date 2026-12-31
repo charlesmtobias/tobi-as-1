@@ -58,6 +58,27 @@ def _empty(folder):
             os.remove(path)
 
 
+if sys.platform == "win32":
+    # On Windows, os.replace now and then fails for a moment with PermissionError
+    # (another program, such as a virus scanner, has the new file open). The
+    # project saves with os.replace and gives up quietly on an error, which made
+    # tests that save and read back fail at random. Retry briefly, for tests
+    # only; the device runs Linux, where this does not happen.
+    import time as _time
+    _real_replace = os.replace
+
+    def _patient_replace(src, dst, *args, **kwargs):
+        for attempt in range(50):
+            try:
+                return _real_replace(src, dst, *args, **kwargs)
+            except PermissionError:
+                if attempt == 49:
+                    raise
+                _time.sleep(0.005)
+
+    os.replace = _patient_replace
+
+
 @pytest.fixture(scope="session")
 def screen():
     """The display surface (960 x 540), opened once for the whole run."""
