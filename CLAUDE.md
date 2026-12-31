@@ -385,6 +385,12 @@ The device is meant to boot straight into the launcher, with no desktop visible.
   small spinner shows on the icon while the app loads. If that ever misbehaves
   (for example the launcher appears on top of an app), `DESK_RELEASE_SCREEN=1` in
   the launcher's environment goes back to closing its window while an app runs.
+- Two SDL details keep that working, so do not undo them. The launcher sets
+  `SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0`, because SDL otherwise minimizes the
+  launcher as soon as the app's window takes focus, and it is gone when the app
+  closes. And a tap opens an app when the finger lifts, not when it touches: if
+  the lift reached the app's window instead, the launcher's SDL would keep waiting
+  for that finger and ignore all touches after it.
 - After returning from an app the launcher ignores presses for half a second, and
   `Controls` does not report a button that was already held when it started. Together
   these stop holding A + B to leave an app from reopening that same app.

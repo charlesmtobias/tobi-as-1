@@ -10,7 +10,7 @@ import launcher
 import status_server
 import theme
 import timekeeping as tk
-from support import APPS, click, freeze_time, key, run_main, FakeTime
+from support import APPS, click, freeze_time, key, release, run_main, FakeTime
 
 
 # ---- finding apps -------------------------------------------------------------
@@ -268,11 +268,33 @@ def test_main_tap_launches(monkeypatch, launched, screen):
     home.draw()
     rect = [r for r, i in home.taps if i == 4][0]
     run_main(monkeypatch, launcher, [([], []), ([], [click(rect.center)])], fake_time=fake)
-    assert calls == ["Settings"]
-    right_click = [([], []), ([], [click(rect.center, button=3)])]
+    assert calls == []                                      # the touch alone opens nothing
+    run_main(monkeypatch, launcher, [([], []), ([], [click(rect.center)]), ([], [release(rect.center)])],
+             fake_time=fake)
+    assert calls == ["Settings"]                            # it opens when the finger lifts
+    right_click = [([], []), ([], [click(rect.center, button=3), release(rect.center, button=3)])]
     calls.clear()
     run_main(monkeypatch, launcher, right_click, fake_time=fake)
     assert calls == []
+
+
+def test_main_tap_must_lift_on_the_same_icon(monkeypatch, launched, screen):
+    calls, errors = launched
+    fake = freeze_time(monkeypatch)
+    home = launcher.Home(screen)
+    home.draw()
+    settings = [r for r, i in home.taps if i == 4][0]
+    other = [r for r, i in home.taps if i == 3][0]
+    slid = [([], []), ([], [click(settings.center)]), ([], [release(other.center)])]
+    run_main(monkeypatch, launcher, slid, fake_time=fake)
+    assert calls == []
+    lifted_only = [([], []), ([], [release(settings.center)])]   # e.g. a finger lifted after an app closed
+    run_main(monkeypatch, launcher, lifted_only, fake_time=fake)
+    assert calls == []
+
+
+def test_launcher_keeps_its_window_when_an_app_takes_focus():
+    assert os.environ.get("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS") == "0"
 
 
 def test_main_tap_on_clock_opens_clock(monkeypatch, launched, screen):
@@ -281,7 +303,8 @@ def test_main_tap_on_clock_opens_clock(monkeypatch, launched, screen):
     home = launcher.Home(screen)
     home.draw()
     rect = home.taps[0][0]
-    run_main(monkeypatch, launcher, [([], []), ([], [click(rect.center)])], fake_time=fake)
+    run_main(monkeypatch, launcher, [([], []), ([], [click(rect.center), release(rect.center)])],
+             fake_time=fake)
     assert calls == ["Clock"]
 
 

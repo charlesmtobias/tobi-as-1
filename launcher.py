@@ -53,6 +53,12 @@ COLUMNS = 6
 # closing the launcher's window while an app runs.
 RELEASE_SCREEN = bool(os.environ.get("DESK_RELEASE_SCREEN"))
 
+# SDL minimizes a full-screen window when another window takes the focus. The
+# app's window does exactly that, so the launcher was minimized behind it and was
+# gone when the app closed. Keep it up. (Set before the display opens; apps
+# started from here inherit it, which is harmless.)
+os.environ.setdefault("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0")
+
 # Icons for the apps that ship with the device (matched by folder name).
 # An app can override these with ICON and ICON_COLOR in its own file.
 # Colors are named, not copied, so they follow light and dark mode (GRAPHITE changes).
@@ -470,6 +476,7 @@ def main():
     screen = hardware.open_screen("Desk")
     home = Home(screen)
     clock = pygame.time.Clock()
+    pressed = None          # the icon a finger went down on; it opens when the finger lifts there
 
     try:
         while True:
@@ -492,10 +499,17 @@ def main():
                     elif home.apps and event.key in (pygame.K_SPACE, pygame.K_RETURN):
                         launch = home.apps[home.sel]
                 elif ui.is_tap(event):
-                    index = ui.hit(reversed(home.taps), event.pos)     # the last one drawn wins
-                    if index is not None:
-                        home.sel = index
+                    # Open on the lift, not the touch: the lift must reach this window.
+                    # If it went to the app's window instead, SDL would keep waiting
+                    # for that finger here and ignore every touch after it.
+                    pressed = ui.hit(reversed(home.taps), event.pos)   # the last one drawn wins
+                    if pressed is not None:
+                        home.sel = pressed
+                elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                    index = ui.hit(reversed(home.taps), event.pos)
+                    if index is not None and index == pressed:
                         launch = home.apps[index]
+                    pressed = None
 
             if launch and time.time() < home.ready_at:
                 launch = None                       # just back from an app: ignore stray presses
@@ -512,6 +526,7 @@ def main():
                 theme.reload()                      # Settings may have switched light / dark mode
                 controls = hardware.Controls(exit_combo=False)
                 pygame.event.clear()
+                pressed = None
                 home.opening = None
                 home.ready_at = time.time() + 0.5
                 home.refresh_apps()                 # pick up apps added meanwhile
