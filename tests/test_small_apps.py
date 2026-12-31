@@ -195,101 +195,97 @@ def sound_hw(monkeypatch):
     return log
 
 
-def test_hello_chime_and_peak_level(tmp_path):
+def test_hello_chime(tmp_path):
     hello = load_app("hello")
     chime = hello.make_chime(str(tmp_path / "chime.wav"))
     with wave.open(chime) as wav:
         assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (2, 2, 22050)
         assert 0.5 < wav.getnframes() / 22050 < 0.7
-    assert 0.45 < hello.peak_level(chime) < 0.5
-    silent = str(tmp_path / "silent.wav")
-    write_wav(silent, [0] * 100)
-    assert hello.peak_level(silent) == 0.0
-    write_wav(silent, [])
-    assert hello.peak_level(silent) == 0.0
-    loud = str(tmp_path / "loud.wav")
-    write_wav(loud, [5, -32768, 3])
-    assert hello.peak_level(loud) == 1.0
-    unfinished = tmp_path / "unfinished.wav"                # header never filled in, odd byte at the end
-    unfinished.write_bytes(b"RIFF\0\0\0\0WAVEfmt " + bytes(20) + b"data\0\0\0\0" + (16384).to_bytes(2, "little") + b"\1")
-    assert hello.peak_level(str(unfinished)) == pytest.approx(0.5, abs=0.01)
-    (tmp_path / "junk.wav").write_bytes(b"not a recording")
-    with pytest.raises(ValueError):
-        hello.peak_level(str(tmp_path / "junk.wav"))
+
+
+def test_hello_layout_matches_the_device():
+    hello = load_app("hello")
+    w, h = 1280, 720
+    layout = hello.control_layout(w, h)
+    margin = int(w * 0.05)
+    left, r = layout["LEFT"]
+    assert left[0] - r == margin                                    # the joystick starts at the left margin
+    (yellow, _), (green, _), (red, big) = layout["YELLOW"], layout["GREEN"], layout["RED"]
+    assert yellow[0] == w // 2                                      # yellow in the middle
+    assert red[0] + big == w - margin                               # red ends at the right margin
+    assert yellow[0] < green[0] < red[0]
+    assert layout["HOME"][0][1] == yellow[1] == green[1] == red[1]
 
 
 def test_hello_speaker_test(sound_hw):
     hello = load_app("hello")
     sound = hello.SoundTest()
+    assert sound.speaker_label() == "Test speaker"
     sound.test_speaker()
-    assert sound.state == "speaker"
+    assert sound.state == "speaker" and sound.speaker_label() == "Playing..."
     assert sound_hw["played"][0].path == sound.chime and os.path.isfile(sound.chime)
     sound.update(100)
     assert sound.state == "speaker"                          # still playing
     sound_hw["played"][0].finish(0)
     sound.update(100)
-    assert sound.state == "idle" and sound.status(100) == ("Speaker: done. Did you hear a chime?", "ok")
+    assert sound.state == "idle" and sound.error is None
     sound.test_speaker()
     sound_hw["played"][1].finish(1)
     sound.update(100)
-    assert sound.status(100) == ("Speaker: aplay failed (code 1). Check AUDIO_CARD in hardware.py", "bad")
-    sound.test_speaker()                                    # pressing again cuts the chime short and restarts
-    sound.test_speaker()
+    assert sound.error == "Speaker: aplay failed (code 1). Check AUDIO_CARD in hardware.py"
+    sound.test_speaker()                                    # trying again clears the error
+    assert sound.error is None
+    sound.test_speaker()                                    # and cuts a playing chime short
     assert sound_hw["played"][2].terminated and not sound_hw["played"][3].terminated
     folder = sound.folder
     sound.close()
     assert sound_hw["played"][3].terminated and not os.path.exists(folder)
 
 
-def test_hello_mic_test(sound_hw):
+def test_hello_mic_test_records_then_plays_back(sound_hw):
     hello = load_app("hello")
     sound = hello.SoundTest()
-    sound.start_recording(100, "YELLOW")
-    assert sound.state == "recording" and sound.held_by == "YELLOW"
-    assert sound.status(102.25) == ("Mic: recording... 2.2 s (let go to hear it)", None)
+    assert sound.mic_label(100) == "Test mic"
+    sound.test_mic(100)
+    assert sound.state == "recording"
+    assert [sound.mic_label(t) for t in (100, 100.5, 101.2, 102.9)] == \
+        ["Recording 3", "Recording 3", "Recording 2", "Recording 1"]
     sound.test_speaker()                                    # ignored while recording
-    assert sound_hw["played"] == []
-    sound.start_recording(101, "touch")                     # already recording
-    assert len(sound_hw["recorded"]) == 1
-    sound.stop_recording(103)
-    assert sound.state == "playback" and sound.held_by is None
+    sound.test_mic(101)
+    assert sound_hw["played"] == [] and len(sound_hw["recorded"]) == 1
+    sound.update(102.9)
+    assert sound.state == "recording"
+    sound.update(100 + hello.MIC_SECONDS)                   # stops by itself and plays it back
+    assert sound.state == "playback" and sound.mic_label(104) == "Playing back..."
+    assert sound_hw["stopped"] == sound_hw["recorded"]
     assert sound_hw["played"][0].path == sound.recording
-    assert sound.status(103) == ("Mic: loudest sound 50%. Playing it back...", None)
     sound_hw["played"][0].finish(0)
     sound.update(104)
-    assert sound.status(104) == ("Mic: loudest sound 50%. Did you hear yourself?", "ok")
-    sound.close()
+    assert sound.state == "idle" and sound.error is None and sound.mic_label(104) == "Test mic"
+    sound.test_mic(200)                                     # recording again while playing back stops it
+    sound.update(200 + hello.MIC_SECONDS)
+    sound.test_mic(300)
+    assert sound_hw["played"][-1].terminated
+    recorder = sound_hw["recorded"][-1]
+    sound.close()                                           # leaving mid-recording stops the recorder
+    assert sound_hw["stopped"][-1] is recorder
 
 
 def test_hello_mic_problems(sound_hw):
     hello = load_app("hello")
     sound = hello.SoundTest()
-    sound.start_recording(100, "key")
-    sound.stop_recording(100.3)
-    assert sound.state == "idle" and sound_hw["played"] == []
-    assert sound.status(101) == ("Mic: hold it a little longer, then let go", None)
-
-    sound.start_recording(200, "key")
+    sound.test_mic(200)
     sound_hw["recorded"][-1].finish(1)                      # arecord gave up by itself
     sound.update(201)
-    assert sound.state == "idle" and sound.held_by is None
-    assert sound.status(201) == ("Mic: arecord failed (code 1). Check AUDIO_CARD in hardware.py", "bad")
-
+    assert sound.state == "idle"
+    assert sound.error == "Mic: arecord failed (code 1). Check AUDIO_CARD in hardware.py"
     sound_hw["heard"] = None                                # arecord wrote no file
-    sound.start_recording(300, "key")
-    sound.stop_recording(302)
-    assert sound.status(302) == ("Mic: nothing recorded. Check AUDIO_CARD in hardware.py", "bad")
-
-    sound_hw["heard"] = [0, 100]
-    sound.start_recording(400, "key")
-    sound.update(400 + hello.MAX_RECORD_SECONDS)            # stops by itself after the limit
-    assert sound.state == "playback" and sound_hw["stopped"][-1] is sound_hw["recorded"][-1]
-
-    sound.start_recording(500, "key")                       # recording while playing back stops the playback
-    assert sound_hw["played"][-1].terminated and sound.state == "recording"
-    recorder = sound_hw["recorded"][-1]
-    sound.close()                                           # leaving mid-recording stops the recorder
-    assert sound_hw["stopped"][-1] is recorder
+    sound.test_mic(300)
+    assert sound.error is None
+    sound.update(300 + hello.MIC_SECONDS)
+    assert sound.error == "Mic: nothing recorded. Check AUDIO_CARD in hardware.py"
+    assert sound_hw["played"] == []
+    sound.close()
 
 
 def test_hello_without_audio_tools(monkeypatch):
@@ -300,46 +296,31 @@ def test_hello_without_audio_tools(monkeypatch):
     monkeypatch.setattr(hardware, "play_wav", missing)
     sound = hello.SoundTest()
     sound.test_speaker()
-    assert sound.state == "idle" and sound.status(0) == ("Speaker: aplay is not installed", "bad")
-    monkeypatch.setattr(hardware, "start_recording", lambda path: missing(path))
-    sound.start_recording(0, "YELLOW")
-    assert sound.state == "idle" and sound.held_by is None
+    assert sound.state == "idle" and sound.error == "Speaker: aplay is not installed"
+    monkeypatch.setattr(hardware, "start_recording", missing)
+    sound.test_mic(0)
+    assert sound.state == "idle" and sound.error == "Mic: aplay is not installed"
     sound.close()
 
 
-def test_hello_main_loop_sound(monkeypatch, sound_hw):
-    """SELECT, ENTER and the speaker button play the chime; TALK, T and the record
-    button record while held."""
+def test_hello_sound_tests_are_touch_only(monkeypatch, sound_hw):
+    """The buttons only light up the controls: GREEN, YELLOW, and the keyboard never
+    set off a sound test. The two on-screen buttons do."""
     hello = load_app("hello")
     w, h = 960, 540
-    speaker = (int(w * 0.50) + 10, int(h * 0.05) + 10)
-    record = (int(w * 0.735) + 10, int(h * 0.05) + 10)
+    gap = int(w * 0.03)
+    speaker = (w // 2 - gap // 2 - 10, int(h * 0.93) - 10)
+    mic = (w // 2 + gap // 2 + 10, int(h * 0.93) - 10)
     click = lambda pos: pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=1)
-    lift = lambda pos: pygame.event.Event(pygame.MOUSEBUTTONUP, pos=pos, button=1)
-    keyup = lambda k: pygame.event.Event(pygame.KEYUP, key=k)
-    script = [(["GREEN"], []), ([], [key(pygame.K_RETURN)]), ([], [click(speaker)]),
-              ([], [key(pygame.K_t)])] + [([], [])] * 20 + [([], [keyup(pygame.K_t)])] + \
-             [([], [click(record)])] + [([], [])] * 20 + [([], [lift(record)])]
+    script = [(["GREEN", "YELLOW", "RED", "UP"], [key(pygame.K_RETURN), key(pygame.K_t), key(pygame.K_SPACE)]),
+              ([], [])]
     fake = freeze_time(monkeypatch)
+    run_main(monkeypatch, hello, script, held={"YELLOW", "GREEN"}, fake_time=fake)
+    assert sound_hw["played"] == [] and sound_hw["recorded"] == []
+    script = [([], [click(speaker)]), ([], []), ([], [click(mic)])] + [([], [])] * 5
     run_main(monkeypatch, hello, script, fake_time=fake)
-    assert [p.path.endswith("chime.wav") for p in sound_hw["played"]] == [True, True, True, False, False]
-    assert len(sound_hw["recorded"]) == len(sound_hw["stopped"]) == 2
-
-    # TALK: recording starts on the press and stops when it is no longer held.
-    from support import ScriptedControls
-    held_by_frame = [{"YELLOW"}] * 20 + [set()]
-
-    class Talk(ScriptedControls):
-        def get_events(self):
-            self.held = held_by_frame.pop(0) if held_by_frame else set()
-            return super().get_events()
-    sound_hw["played"].clear(), sound_hw["recorded"].clear(), sound_hw["stopped"].clear()
-    monkeypatch.setattr(hardware, "Controls", lambda **kw: Talk([(["YELLOW"], [])] + [([], [])] * 22))
-    monkeypatch.setattr(pygame.time, "Clock", lambda: __import__("support").FakePygameClock(fake))
-    monkeypatch.setattr(pygame, "quit", lambda: None)
-    hello.main()
-    assert len(sound_hw["recorded"]) == len(sound_hw["stopped"]) == 1
-    assert sound_hw["played"][0].path.endswith("recording.wav")
+    assert [p.path.endswith("chime.wav") for p in sound_hw["played"]] == [True]
+    assert len(sound_hw["recorded"]) == 1
 
 
 # ---- Asteroids -----------------------------------------------------------------------

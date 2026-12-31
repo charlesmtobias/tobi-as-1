@@ -1,9 +1,11 @@
 """Hello: a minimal example app, and a quick hardware check.
 
-Shows which controls are held, the last few presses, and the last touch. It also
-tests the speaker (tap "Test speaker" or press GREEN: it plays a chime) and the
-microphones (hold YELLOW, or hold "Hold to record", and let go: it shows how loud
-the recording was and plays it back).
+Lights up each control while it is held, laid out like the device: the joystick
+on the left, the yellow button in the middle, green and red on the right. Shows
+where the screen was last touched. The two buttons at the bottom test the
+speaker (it plays a chime) and the microphones (it records three seconds and
+plays them back). They work by touch only, so testing a button never sets off a
+sound test.
 Copy this folder to start a new app. The launcher finds it automatically.
 
 Conventions an app follows:
@@ -17,13 +19,11 @@ Conventions an app follows:
   * Uses theme.py for the shared light look (games are free to ignore it).
   * Double-tapping the joystick (HOME) quits it (built into Controls). Apps
     never see HOME pressed.
-  * On a laptop (no GPIO), ESC quits, ENTER tests the speaker, and holding T
-    records.
+  * On a laptop (no GPIO), ESC quits.
 """
 
 NAME = "Hello"
 
-import array
 import math
 import os
 import shutil
@@ -38,12 +38,12 @@ import hardware
 import theme
 import ui
 
-MAX_RECORD_SECONDS = 10
+MIC_SECONDS = 3                 # how long Test mic records before playing it back
 
 # The joystick, as a cross around its center press (HOME): (column, row) steps from the middle.
 JOYSTICK = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0), "HOME": (0, 0)}
-# The action buttons, left to right, with their colors (named, read from theme when drawn).
-BUTTONS = ["YELLOW", "GREEN", "RED"]                  # the control names are their theme colors
+# The buttons, left to right. The control names are their theme colors.
+BUTTONS = ["YELLOW", "GREEN", "RED"]
 
 
 def make_chime(path):
@@ -64,40 +64,52 @@ def make_chime(path):
     return path
 
 
-def peak_level(path):
-    """The loudest moment of a 16-bit recording, from 0.0 (silence) to 1.0.
-
-    Reads the samples after the "data" header itself, so a recording whose
-    header was not finished (arecord stopped early) still works."""
-    with open(path, "rb") as f:
-        data = f.read()
-    start = data.find(b"data")
-    if start < 0:
-        raise ValueError("not a WAV recording")
-    samples = data[start + 8:]
-    samples = array.array("h", samples[:len(samples) // 2 * 2])
-    if not samples:
-        return 0.0
-    return min(1.0, max(max(samples), -min(samples)) / 32767)
-
-
 def blend(color, other, amount):
     """color moved amount (0 to 1) of the way toward other."""
     return tuple(int(c + (o - c) * amount) for c, o in zip(color, other))
 
 
+def draw_house(screen, color, door_color, center, size):
+    """A small house: a roof over a box, with a door cut out in door_color."""
+    cx, cy = center
+    half = size // 2
+    roof = [(cx, cy - half), (cx + half, cy - size // 12), (cx - half, cy - size // 12)]
+    pygame.draw.polygon(screen, color, roof)
+    body = pygame.Rect(0, 0, int(size * 0.7), int(size * 0.5))
+    body.midtop = (cx, cy - size // 12)
+    pygame.draw.rect(screen, color, body)
+    door = pygame.Rect(0, 0, max(2, size // 5), max(3, size // 4))
+    door.midbottom = body.midbottom
+    pygame.draw.rect(screen, door_color, door)
+
+
+def control_layout(w, h):
+    """Where each control is drawn: {name: (center, radius)}. The joystick sits at
+    the left margin, YELLOW in the middle, and RED at the right margin with GREEN
+    beside it, as on the device."""
+    margin = int(w * 0.05)
+    middle_y = int(h * 0.42)
+    step, small = int(h * 0.125), int(h * 0.055)
+    joystick_x = margin + small + step
+    layout = {name: ((joystick_x + dx * step, middle_y + dy * step), small) for name, (dx, dy) in JOYSTICK.items()}
+    big = int(h * 0.075)
+    red_x = w - margin - big
+    xs = {"YELLOW": w // 2, "GREEN": red_x - int(w * 0.16), "RED": red_x}
+    for name in BUTTONS:
+        layout[name] = ((xs[name], middle_y), big)
+    return layout
+
+
 def draw_controls(screen, controls, font, w, h):
-    """The device's controls, lit up while held: the joystick on the left, the
-    yellow, green, and red buttons on the right."""
-    middle = (int(w * 0.19), int(h * 0.38))
-    step, radius = int(h * 0.125), int(h * 0.055)
+    """The device's controls, lit up while held."""
+    layout = control_layout(w, h)
     for name, (dx, dy) in JOYSTICK.items():
         held = controls.is_down(name)
-        center = (middle[0] + dx * step, middle[1] + dy * step)
+        center, radius = layout[name]
         pygame.draw.circle(screen, theme.ACCENT if held else theme.TRACK, center, radius)
         mark = theme.TEXT_ON_ACCENT if held else theme.DIM
         if name == "HOME":
-            pygame.draw.circle(screen, mark, center, int(radius * 0.32))
+            draw_house(screen, mark, theme.ACCENT if held else theme.TRACK, center, int(radius * 0.95))
         else:                               # an arrow pointing out from the middle
             size = radius * 0.5
             tip = (center[0] + dx * size, center[1] + dy * size)
@@ -105,12 +117,10 @@ def draw_controls(screen, controls, font, w, h):
             back = (center[0] - dx * size * 0.6, center[1] - dy * size * 0.6)
             pygame.draw.polygon(screen, mark, [tip, (back[0] + side[0], back[1] + side[1]),
                                                (back[0] - side[0], back[1] - side[1])])
-
-    radius = int(h * 0.075)
-    for i, name in enumerate(BUTTONS):
+    for name in BUTTONS:
         held = controls.is_down(name)
         color = getattr(theme, name)
-        center = (int(w * (0.50 + 0.16 * i)), middle[1])
+        center, radius = layout[name]
         pygame.draw.circle(screen, color if held else blend(color, theme.TRACK, 0.7), center, radius)
         pygame.draw.circle(screen, color, center, radius, max(3, radius // 12))
         label = font.render(name, True, theme.TEXT if held else theme.DIM)
@@ -119,7 +129,8 @@ def draw_controls(screen, controls, font, w, h):
 
 class SoundTest:
     """The speaker and microphone tests. state is "idle", "speaker" (playing the
-    chime), "recording", or "playback" (playing the recording back)."""
+    chime), "recording", or "playback" (playing the recording back). error is a
+    short message when aplay or arecord failed, otherwise None."""
 
     def __init__(self):
         self.folder = tempfile.mkdtemp(prefix="desk-hello-")
@@ -128,81 +139,71 @@ class SoundTest:
         self.state = "idle"
         self.proc = None
         self.started = 0.0
-        self.held_by = None             # what is holding the recording open: "YELLOW", "key", "touch"
-        self.level = 0.0                # loudest moment of the last recording
-        self.message = ("Sound: tap Test speaker (or GREEN), or hold YELLOW to record", None)
+        self.error = None
 
     def _run(self, start, what):
-        """Start aplay / arecord. If the tool itself is missing, say so on screen."""
+        """Start aplay / arecord. If the tool itself is missing, say so."""
         try:
             return start()
         except FileNotFoundError as error:
             self.state = "idle"
-            self.message = ("%s: %s is not installed" % (what, error.filename), "bad")
+            self.error = "%s: %s is not installed" % (what, error.filename)
             return None
 
     def test_speaker(self):
         if self.state == "recording":
             return
         self.stop_sound()
+        self.error = None
         self.proc = self._run(lambda: hardware.play_wav(self.chime), "Speaker")
         if self.proc:
             self.state = "speaker"
-            self.message = ("Speaker: playing a chime...", None)
 
-    def start_recording(self, now, held_by):
+    def test_mic(self, now):
         if self.state == "recording":
             return
         self.stop_sound()
+        self.error = None
         if os.path.exists(self.recording):
             os.remove(self.recording)
         self.proc = self._run(lambda: hardware.start_recording(self.recording), "Mic")
         if self.proc:
-            self.state, self.started, self.held_by = "recording", now, held_by
+            self.state, self.started = "recording", now
 
-    def stop_recording(self, now):
-        if self.state != "recording":
-            return
+    def _finish_recording(self):
         hardware.stop_recording(self.proc)
-        self.state, self.proc, self.held_by = "idle", None, None
-        if now - self.started < 0.5:
-            self.message = ("Mic: hold it a little longer, then let go", None)
-            return
+        self.state, self.proc = "idle", None
         if not os.path.exists(self.recording):
-            self.message = ("Mic: nothing recorded. Check AUDIO_CARD in hardware.py", "bad")
+            self.error = "Mic: nothing recorded. Check AUDIO_CARD in hardware.py"
             return
-        self.level = peak_level(self.recording)
-        self.message = ("Mic: loudest sound %d%%. Playing it back..." % round(self.level * 100), None)
         self.proc = self._run(lambda: hardware.play_wav(self.recording), "Speaker")
         if self.proc:
             self.state = "playback"
 
     def update(self, now):
-        """Notice when a sound has finished, or the recorder has stopped by itself."""
+        """Stop recording after MIC_SECONDS, and notice when a sound has finished."""
         if self.state == "recording":
             if self.proc.poll() is not None:                # arecord gave up
                 code = self.proc.returncode
-                self.state, self.proc, self.held_by = "idle", None, None
-                self.message = ("Mic: arecord failed (code %s). Check AUDIO_CARD in hardware.py"
-                                % code, "bad")
-            elif now - self.started >= MAX_RECORD_SECONDS:
-                self.stop_recording(now)
+                self.state, self.proc = "idle", None
+                self.error = "Mic: arecord failed (code %s). Check AUDIO_CARD in hardware.py" % code
+            elif now - self.started >= MIC_SECONDS:
+                self._finish_recording()
         elif self.state in ("speaker", "playback") and self.proc.poll() is not None:
-            code, was = self.proc.returncode, self.state
+            code = self.proc.returncode
             self.state, self.proc = "idle", None
             if code != 0:
-                self.message = ("Speaker: aplay failed (code %s). Check AUDIO_CARD in hardware.py"
-                                % code, "bad")
-            elif was == "speaker":
-                self.message = ("Speaker: done. Did you hear a chime?", "ok")
-            else:
-                self.message = ("Mic: loudest sound %d%%. Did you hear yourself?"
-                                % round(self.level * 100), "ok")
+                self.error = "Speaker: aplay failed (code %s). Check AUDIO_CARD in hardware.py" % code
 
-    def status(self, now):
+    def speaker_label(self):
+        return "Playing..." if self.state == "speaker" else "Test speaker"
+
+    def mic_label(self, now):
         if self.state == "recording":
-            return ("Mic: recording... %.1f s (let go to hear it)" % (now - self.started), None)
-        return self.message
+            return "Recording %d" % max(1, math.ceil(MIC_SECONDS - (now - self.started)))
+        if self.state == "playback":
+            return "Playing back..."
+        return "Test mic"
 
     def stop_sound(self):
         if self.proc and self.state in ("speaker", "playback") and self.proc.poll() is None:
@@ -227,10 +228,12 @@ def main():
     background = theme.background((w, h))
     big = theme.font(int(h * 0.10), bold=True)
     small = theme.font(int(h * 0.050))
-    speaker_button = pygame.Rect(int(w * 0.50), int(h * 0.05), int(w * 0.215), int(h * 0.12))
-    record_button = pygame.Rect(int(w * 0.735), int(h * 0.05), int(w * 0.215), int(h * 0.12))
+    gap = int(w * 0.03)
+    speaker_button = pygame.Rect(0, 0, int(w * 0.27), int(h * 0.12))
+    mic_button = speaker_button.copy()
+    speaker_button.bottomright = (w // 2 - gap // 2, int(h * 0.93))
+    mic_button.bottomleft = (w // 2 + gap // 2, int(h * 0.93))
 
-    history = []
     last_touch = None
     sound = SoundTest()
 
@@ -238,56 +241,37 @@ def main():
     try:
         while running:
             now = time.time()
-            for name in controls.get_events():
-                history = (history + [name])[-6:]
-                if name == "GREEN":
-                    sound.test_speaker()
-                elif name == "YELLOW":
-                    sound.start_recording(now, "YELLOW")
-            if sound.held_by == "YELLOW" and not controls.is_down("YELLOW"):
-                sound.stop_recording(now)
-
+            controls.get_events()           # presses only light up the controls (see is_down)
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                     running = False
-                elif event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
-                    sound.test_speaker()
-                elif event.type == pygame.KEYDOWN and event.key == pygame.K_t:
-                    sound.start_recording(now, "key")
-                elif event.type == pygame.KEYUP and event.key == pygame.K_t and sound.held_by == "key":
-                    sound.stop_recording(now)
                 elif event.type == pygame.MOUSEBUTTONDOWN:
                     last_touch = event.pos
                     if speaker_button.collidepoint(event.pos):
                         sound.test_speaker()
-                    elif record_button.collidepoint(event.pos):
-                        sound.start_recording(now, "touch")
-                elif event.type == pygame.MOUSEBUTTONUP and sound.held_by == "touch":
-                    sound.stop_recording(now)
+                    elif mic_button.collidepoint(event.pos):
+                        sound.test_mic(now)
             sound.update(now)
 
             screen.blit(background, (0, 0))
             screen.blit(big.render("Hello", True, theme.TEXT), (int(w * 0.05), int(h * 0.05)))
-
-            ui.pill_button(screen, speaker_button, "Test speaker", small,
-                           theme.GREEN if sound.state == "speaker" else theme.ACCENT, theme.TEXT_ON_ACCENT)
-            recording = sound.state == "recording"
-            ui.pill_button(screen, record_button, "Recording..." if recording else "Hold to record", small,
-                           theme.RED if recording else theme.ACCENT, theme.TEXT_ON_ACCENT)
+            touch = "Touch: %d, %d" % last_touch if last_touch else "Touch: tap the screen"
+            touch_image = small.render(touch, True, theme.DIM)
+            screen.blit(touch_image, (int(w * 0.95) - touch_image.get_width(),
+                                      int(h * 0.05) + (big.get_height() - touch_image.get_height()) // 2))
 
             draw_controls(screen, controls, small, w, h)       # each control lights up while held
 
-            text = "Recent: " + "  ".join(history) if history else "Press a button..."
-            screen.blit(small.render(text, True, theme.TEXT), (int(w * 0.05), int(h * 0.58)))
-            touch = "Touch: %d, %d" % last_touch if last_touch else "Touch: tap the screen"
-            screen.blit(small.render(touch, True, theme.DIM), (int(w * 0.05), int(h * 0.68)))
-            message, tone = sound.status(now)
-            color = {"bad": theme.RED, "ok": theme.GREEN}.get(tone, theme.TEXT)
-            screen.blit(small.render(message, True, color), (int(w * 0.05), int(h * 0.78)))
-            hint = "Double-tap the joystick to return to the menu"
-            screen.blit(small.render(hint, True, theme.DIM), (int(w * 0.05), int(h * 0.88)))
+            if sound.error:
+                ui.blit_hcenter(screen, small.render(sound.error, True, theme.RED), int(h * 0.66))
+            ui.pill_button(screen, speaker_button, sound.speaker_label(), small,
+                           theme.GREEN if sound.state == "speaker" else theme.ACCENT, theme.TEXT_ON_ACCENT)
+            busy = sound.state in ("recording", "playback")
+            ui.pill_button(screen, mic_button, sound.mic_label(now), small,
+                           theme.RED if sound.state == "recording" else
+                           theme.GREEN if busy else theme.ACCENT, theme.TEXT_ON_ACCENT)
 
             pygame.display.flip()
             clock.tick(30)

@@ -450,8 +450,8 @@ known-good commit. `DESK_SAVE_SCREENS=<folder>` saves them all as PNGs to look a
 ## Known unknowns (update this file when verified)
 
 - [ ] The audio card name. Run `aplay -l` and `arecord -l`, then set
-      `AUDIO_CARD` in `hardware.py`. Hello's Test speaker and Hold to record
-      show whether playing and recording work, and how loud the mics hear.
+      `AUDIO_CARD` in `hardware.py`. Hello's Test speaker and Test mic buttons
+      show whether playing and recording work (a failure shows in red).
 - [ ] Whether the microphones need 2-channel recording (`RECORD_CHANNELS` in
       `hardware.py`).
 - [ ] Whether the audio HAT has an onboard button, and which GPIO it uses. If it
