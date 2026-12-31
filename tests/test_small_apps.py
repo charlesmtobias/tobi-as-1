@@ -92,6 +92,38 @@ def test_status_main_loop_chimes(status, monkeypatch):
     assert made[0].closed
 
 
+def test_status_limit_rows(status, monkeypatch):
+    fake = freeze_time(monkeypatch)                    # 1_781_000_000 is a Tuesday, 5:13 AM at UTC-5
+    now = fake.now
+    monkeypatch.setattr(status.tk, "use_24h", lambda: False)
+    assert status.limit_rows(None, now) == [] and status.limit_rows({}, now) == []
+    usage = {"limits": {"seven_day": {"used_percentage": 82.6, "resets_at": now + 3 * 86400},
+                        "five_hour": {"used_percentage": 37.4, "resets_at": now + 3600}}}
+    assert status.limit_rows(usage, now) == [
+        ("5-hour limit", 37.4, "37%  \u00b7  resets 6:13 AM"),
+        ("Weekly limit", 82.6, "83%  \u00b7  resets Fri 5:13 AM")]
+    usage["limits"]["five_hour"]["resets_at"] = now                   # the window has reset
+    assert status.limit_rows(usage, now)[0] == ("5-hour limit", None, "reset; updates when Claude Code is next used")
+    monkeypatch.setattr(status.tk, "use_24h", lambda: True)
+    assert status.reset_text(now + 20 * 3600, now) == "resets Wed 01:13"
+
+
+def test_status_level_color(status):
+    import theme
+    assert [status.level_color(p) for p in (0, 69.9, 70, 89, 90, 100)] == \
+        [theme.ACCENT, theme.ACCENT, theme.ORANGE, theme.ORANGE, theme.RED, theme.RED]
+
+
+def test_status_main_reads_usage(status, monkeypatch):
+    fake = freeze_time(monkeypatch)
+    usage = {"limits": {"five_hour": {"used_percentage": 5, "resets_at": fake.now + 60}}, "updated": fake.now}
+    monkeypatch.setattr(status_server, "read_usage", lambda: usage)
+    seen = []
+    monkeypatch.setattr(status, "render", lambda screen, fonts, sessions, chime, now, u=None: seen.append(u))
+    run_main(monkeypatch, status, [([], [])] * 3, fake_time=fake)
+    assert seen and seen[0] is usage
+
+
 # ---- Hello -------------------------------------------------------------------------
 def test_hello_main_loop(monkeypatch):
     hello = load_app("hello")

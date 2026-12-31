@@ -1,7 +1,7 @@
 """Status: shows what Claude Code is doing on the owner's computer.
 
 Reads the state kept by status_server.py (which must be running) and fills
-the screen with one color:
+the top of the screen with one color:
 
     blue    Working     Claude is busy
     orange  Needs you   waiting on a permission or an answer
@@ -12,11 +12,17 @@ If several sessions are open, the one that most needs attention is shown
 large and the others are listed below it. A short chime plays when the
 state changes to "Needs you" or "Done". TALK turns the chime on and off.
 
+Below that is the plan usage: how much of the 5-hour and weekly limits is
+used, and when each resets. It comes from Claude Code's status line on the
+owner's computer (see tools/claude_status_hook.py), which only reports it for
+Pro, Max, and Ultra plans.
+
 Try it without any hooks:  DESK_STATUS_DEMO=1 python3 apps/status/app.py
 """
 
 NAME = "Status"
 
+import datetime
 import math
 import os
 import struct
@@ -28,6 +34,7 @@ import pygame
 import hardware
 import status_server
 import theme
+import timekeeping as tk
 import ui
 
 COLORS = {                      # the idle screen uses theme.IDLE_BG, which follows light / dark mode
@@ -42,6 +49,7 @@ LABELS = {
     "idle": "Idle",
 }
 PRIORITY = ("needs_you", "working", "done", "idle")   # most urgent first
+LIMITS = (("five_hour", "5-hour limit"), ("seven_day", "Weekly limit"))
 WHITE = (255, 255, 255)
 LIGHT = (240, 244, 255)         # secondary text on a colored screen
 
@@ -73,6 +81,45 @@ def phrase(state, seconds):
     if state in ("working", "needs_you"):
         return "for %s" % duration(seconds)
     return ""
+
+
+def reset_text(resets_at, now):
+    """'resets 3:40 PM' today, or 'resets Tue 9:00 AM' on another day."""
+    local_now = tk.now_local()
+    when = local_now + datetime.timedelta(seconds=resets_at - now)
+    day = "" if when.date() == local_now.date() else when.strftime("%a ")
+    return "resets %s%s" % (day, tk.format_time(when))
+
+
+def limit_rows(usage, now):
+    """[(label, percent used or None, detail)] for each limit that has been reported.
+    Once a limit's reset time passes, its old figure no longer applies."""
+    rows = []
+    limits = (usage or {}).get("limits") or {}
+    for name, label in LIMITS:
+        window = limits.get(name)
+        if not window:
+            continue
+        if window["resets_at"] <= now:
+            rows.append((label, None, "reset; updates when Claude Code is next used"))
+        else:
+            rows.append((label, window["used_percentage"],
+                         "%d%%  \u00b7  %s" % (round(window["used_percentage"]), reset_text(window["resets_at"], now))))
+    return rows
+
+
+def level_color(percent):
+    if percent >= 90:
+        return theme.RED
+    if percent >= 70:
+        return theme.ORANGE
+    return theme.ACCENT
+
+
+def demo_usage(now):
+    return {"limits": {"five_hour": {"used_percentage": 37.0, "resets_at": now + 2 * 3600 + 900},
+                       "seven_day": {"used_percentage": 82.0, "resets_at": now + 3 * 86400}},
+            "updated": now - 120}
 
 
 def demo_sessions(now):
@@ -140,36 +187,59 @@ def make_fonts(height):
     }
 
 
-def render(screen, fonts, sessions, chime_on, now):
+def render(screen, fonts, sessions, chime_on, now, usage=None):
     state, top, others = summarize(sessions)
     w, h = screen.get_size()
     idle = state == "idle"
-    fg = theme.TEXT if idle else WHITE        # main text
-    sub = theme.DIM if idle else LIGHT        # secondary text
-    screen.fill(theme.IDLE_BG if idle else COLORS[state])
+    fg = theme.TEXT if idle else WHITE        # main text on the status band
+    sub = theme.DIM if idle else LIGHT        # secondary text on the status band
+    band = pygame.Rect(0, 0, w, int(h * 0.55))
+    screen.blit(theme.background((w, h)), (0, 0))
+    screen.fill(theme.IDLE_BG if idle else COLORS[state], band)
 
     def center(text, font, y, color=None):
         ui.blit_hcenter(screen, font.render(text, True, color or fg), y)
 
-    center(LABELS[state], fonts["huge"], int(h * 0.20))
+    # The status band: the session that most needs attention, and the others.
+    center(LABELS[state], fonts["huge"], int(h * 0.04))
     if top:
-        center((top.get("project") or "Claude Code")[:40], fonts["big"], int(h * 0.50))
+        center((top.get("project") or "Claude Code")[:40], fonts["big"], int(h * 0.245))
         detail = phrase(state, now - top.get("since", now))
         if detail:
-            center(detail, fonts["mid"], int(h * 0.61), sub)
+            center(detail, fonts["mid"], int(h * 0.335), sub)
     else:
-        center("No Claude sessions yet", fonts["mid"], int(h * 0.55), sub)
+        center("No Claude sessions yet", fonts["mid"], int(h * 0.28), sub)
+    if others:
+        names = ["%s: %s" % ((s.get("project") or "session")[:18], LABELS[s["state"]]) for s in others[:2]]
+        more = "  +%d more" % (len(others) - 2) if len(others) > 2 else ""
+        center("Also  " + "   ".join(names) + more, fonts["small"], int(h * 0.445), sub)
 
-    y = int(h * 0.74)
-    for session in others[:3]:
-        name = (session.get("project") or "session")[:24]
-        center("%s: %s" % (name, LABELS[session["state"]]), fonts["small"], y, sub)
-        y += int(h * 0.055)
-    if len(others) > 3:
-        center("+%d more" % (len(others) - 3), fonts["small"], y, sub)
+    # The usage card: the plan limits, with when each resets.
+    card = pygame.Rect(int(w * 0.05), int(h * 0.60), int(w * 0.90), int(h * 0.29))
+    theme.card(screen, card, theme.CARD)
+    rows = limit_rows(usage, now)
+    if not rows:
+        ui.blit_hcenter(screen, fonts["mid"].render("No plan usage yet", True, theme.TEXT), card.y + int(h * 0.07))
+        hint = "It appears after Claude Code replies on a computer with the status line set up"
+        ui.blit_hcenter(screen, fonts["small"].render(hint, True, theme.DIM), card.y + int(h * 0.155))
+    pad = int(w * 0.03)
+    y = card.y + int(h * 0.03)
+    for label, percent, detail in rows:
+        line = pygame.Rect(card.x + pad, y, card.width - 2 * pad, fonts["mid"].get_height())
+        screen.blit(fonts["mid"].render(label, True, theme.TEXT), (line.x, line.y))
+        text = fonts["small"].render(detail, True, theme.TEXT if percent is not None else theme.DIM)
+        screen.blit(text, (line.right - text.get_width(), line.centery - text.get_height() // 2))
+        bar = pygame.Rect(line.x, y + int(h * 0.075), line.width, int(h * 0.028))
+        if percent is None:                     # reset: nothing known yet, so an empty track
+            pygame.draw.rect(screen, theme.TRACK, bar, border_radius=bar.height // 2)
+        else:
+            ui.progress_bar(screen, bar, percent, 100, fill=level_color(percent), track=theme.TRACK)
+        y += int(h * 0.13)
 
     footer = "TALK: chime %s  |  hold A + B to leave" % ("on" if chime_on else "off")
-    center(footer, fonts["small"], int(h * 0.93), sub)
+    if usage and usage.get("updated"):
+        footer = "Usage updated %s ago  |  " % duration(now - usage["updated"]) + footer
+    ui.blit_hcenter(screen, fonts["small"].render(footer, True, theme.DIM), int(h * 0.92))
 
 
 # --------------------------------------------------------------------------
@@ -181,7 +251,7 @@ def main():
     fonts = make_fonts(screen.get_height())
     demo = bool(os.environ.get("DESK_STATUS_DEMO"))
     chimes = make_chimes()
-    state = {"chime_on": True, "sessions": {}, "last_read": 0.0, "previous": None, "running": True}
+    state = {"chime_on": True, "sessions": {}, "usage": {}, "last_read": 0.0, "previous": None, "running": True}
 
     def toggle_chime():
         state["chime_on"] = not state["chime_on"]
@@ -201,12 +271,13 @@ def main():
         if now - state["last_read"] > 0.5:
             state["last_read"] = now
             state["sessions"] = demo_sessions(now) if demo else status_server.read_active_sessions()
+            state["usage"] = demo_usage(now) if demo else status_server.read_usage()
             current = summarize(state["sessions"])[0]
             previous = state["previous"]
             if previous is not None and current != previous and state["chime_on"] and current in chimes:
                 play(chimes[current])
             state["previous"] = current
-        render(screen, fonts, state["sessions"], state["chime_on"], now)
+        render(screen, fonts, state["sessions"], state["chime_on"], now, state["usage"])
 
     ui.run(controls, on_control, on_event, frame, fps=10, done=lambda: not state["running"])
     controls.close()

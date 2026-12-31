@@ -359,6 +359,14 @@ def test_status(screen, frozen, dark):
                      "project": "project-%d" % i} for i in range(6)}
     status.render(screen, fonts, many, True, FIXED_EPOCH)
     check("status_many_%s" % mode, screen)
+    usage = {"limits": {"five_hour": {"used_percentage": 37.4, "resets_at": FIXED_EPOCH + 8100},
+                        "seven_day": {"used_percentage": 93, "resets_at": FIXED_EPOCH + 3 * 86400}},
+             "updated": FIXED_EPOCH - 120}
+    status.render(screen, fonts, status.demo_sessions(FIXED_EPOCH), False, FIXED_EPOCH, usage)
+    check("status_usage_%s" % mode, screen)
+    usage = {"limits": {"five_hour": {"used_percentage": 75, "resets_at": FIXED_EPOCH - 5}}, "updated": FIXED_EPOCH - 9000}
+    status.render(screen, fonts, {}, True, FIXED_EPOCH, usage)
+    check("status_usage_reset_%s" % mode, screen)
 
 
 # ---- picture frame ---------------------------------------------------------------------

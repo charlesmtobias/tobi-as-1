@@ -140,3 +140,50 @@ def test_http_empty_body(server):
 
 def test_state_files_live_in_state_dir():
     assert ss.STATE_DIR == os.environ["DESK_STATE_DIR"]
+
+
+# ---- Plan usage ---------------------------------------------------------------------
+GOOD_USAGE = {"five_hour": {"used_percentage": 23.5, "resets_at": 1_781_003_600},
+              "seven_day": {"used_percentage": 41, "resets_at": 1_781_300_000}}
+
+
+def test_clean_limits():
+    assert ss.clean_limits(GOOD_USAGE) == {
+        "five_hour": {"used_percentage": 23.5, "resets_at": 1_781_003_600},
+        "seven_day": {"used_percentage": 41.0, "resets_at": 1_781_300_000}}
+    assert ss.clean_limits({"five_hour": {"used_percentage": 150, "resets_at": 5.7}}) == \
+        {"five_hour": {"used_percentage": 100.0, "resets_at": 5}}
+    assert ss.clean_limits({"seven_day": {"used_percentage": -3, "resets_at": 9}})["seven_day"]["used_percentage"] == 0.0
+    for bad in (None, [], "x", {}, {"other": GOOD_USAGE["five_hour"]},
+                {"five_hour": {"used_percentage": "50", "resets_at": 9}},
+                {"five_hour": {"used_percentage": True, "resets_at": 9}},
+                {"five_hour": {"used_percentage": float("nan"), "resets_at": 9}},
+                {"five_hour": {"used_percentage": 5, "resets_at": 0}},
+                {"five_hour": {"used_percentage": 5}}, {"five_hour": 5}):
+        assert ss.clean_limits(bad) == {}, bad
+    assert set(ss.clean_limits({"five_hour": {"used_percentage": 5}, "seven_day": GOOD_USAGE["seven_day"]})) == {"seven_day"}
+
+
+def test_apply_and_read_usage():
+    assert ss.read_usage() == {}
+    ss.apply_usage(ss.clean_limits(GOOD_USAGE), now=1000)
+    usage = ss.read_usage()
+    assert usage["updated"] == 1000 and usage["limits"]["five_hour"]["used_percentage"] == 23.5
+    for junk in ("not json", "[]", '{"limits": 5}'):
+        with open(ss.USAGE_FILE, "w") as f:
+            f.write(junk)
+        assert ss.read_usage() == {}
+    assert os.path.dirname(ss.USAGE_FILE) == ss.STATE_DIR
+
+
+def test_http_usage(server):
+    body = json.dumps(GOOD_USAGE)
+    assert request(server, "POST", "/usage", body) == (401, {"ok": False})
+    assert ss.read_usage() == {}
+    assert request(server, "POST", "/usage", body, token="secret") == (200, {"ok": True})
+    assert ss.read_usage()["limits"]["seven_day"]["used_percentage"] == 41.0
+    assert request(server, "POST", "/usage", json.dumps({"five_hour": 3}), token="secret")[0] == 400
+    assert request(server, "POST", "/usage", "nope", token="secret")[0] == 400
+    status, data = request(server, "GET", "/status", token="secret")
+    assert data["usage"]["limits"]["five_hour"]["resets_at"] == 1_781_003_600
+    assert ss.read_sessions() == {}                          # usage never touches the sessions

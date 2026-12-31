@@ -17,9 +17,18 @@ EXPIRY_SECONDS), so a closed window cannot leave a stale status behind. Every PO
 header. The password is generated on first start and saved in
 state/token.txt (or set DESK_STATUS_TOKEN).
 
+Plan usage comes from the same script, run as Claude Code's status line, as an
+HTTP POST to /usage (also with the password):
+
+    {"five_hour": {"used_percentage": 23.0, "resets_at": 1767225600},
+     "seven_day": {"used_percentage": 41.5, "resets_at": 1767571200}}
+
+Either window may be missing. The latest is kept in state/usage.json; apps read
+it with read_usage(). Claude Code only reports these for Pro, Max, and Ultra plans.
+
 Other endpoints:
     GET /health   returns {"ok": true}, no password needed
-    GET /status   returns all sessions as JSON, password needed
+    GET /status   returns all sessions and the usage as JSON, password needed
 
 Run it:  python3 status_server.py
 Port:    8765 (override with DESK_STATUS_PORT)
@@ -37,6 +46,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 STATE_DIR = os.environ.get("DESK_STATE_DIR", os.path.join(ROOT, "state"))
 STATE_FILE = os.path.join(STATE_DIR, "status.json")
 TOKEN_FILE = os.path.join(STATE_DIR, "token.txt")
+USAGE_FILE = os.path.join(STATE_DIR, "usage.json")
 
 PORT = int(os.environ.get("DESK_STATUS_PORT", "8765"))
 VALID_STATES = ("idle", "working", "needs_you", "done", "ended")
@@ -50,6 +60,7 @@ EXPIRY_SECONDS = {
     "idle": 1 * 3600,
 }
 DEFAULT_EXPIRY = 3 * 3600
+LIMIT_WINDOWS = ("five_hour", "seven_day")     # the plan limits Claude Code reports
 MAX_BODY = 4096                 # bytes
 
 TOKEN = None
@@ -119,6 +130,51 @@ def apply_event(session, project, state, now=None):
 
 
 # --------------------------------------------------------------------------
+# Plan usage (the 5-hour and weekly limits)
+# --------------------------------------------------------------------------
+def clean_limits(data):
+    """The valid limit windows in a /usage message, or {} if there are none:
+    {"five_hour": {"used_percentage": 0-100, "resets_at": epoch seconds}, ...}"""
+    limits = {}
+    if not isinstance(data, dict):
+        return limits
+    for name in LIMIT_WINDOWS:
+        window = data.get(name)
+        if not isinstance(window, dict):
+            continue
+        used, resets = window.get("used_percentage"), window.get("resets_at")
+        if isinstance(used, bool) or not isinstance(used, (int, float)) or used != used:
+            continue
+        if isinstance(resets, bool) or not isinstance(resets, (int, float)) or not resets > 0:
+            continue
+        limits[name] = {"used_percentage": max(0.0, min(100.0, float(used))), "resets_at": int(resets)}
+    return limits
+
+
+def apply_usage(limits, now=None):
+    """Keep the latest plan usage, with when it arrived."""
+    now = time.time() if now is None else now
+    with _lock:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        tmp = USAGE_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"limits": limits, "updated": now}, f)
+        os.replace(tmp, USAGE_FILE)
+
+
+def read_usage():
+    """Return {"limits": {...}, "updated": time} or {} if nothing has arrived."""
+    try:
+        with open(USAGE_FILE, encoding="utf-8") as f:
+            usage = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(usage, dict) or not isinstance(usage.get("limits"), dict):
+        return {}
+    return usage
+
+
+# --------------------------------------------------------------------------
 # Password
 # --------------------------------------------------------------------------
 def load_token():
@@ -167,11 +223,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/status":
             if not self._authorized():
                 return self._send(401)
-            return self._send(200, {"sessions": read_sessions()})
+            return self._send(200, {"sessions": read_sessions(), "usage": read_usage()})
         self._send(404)
 
     def do_POST(self):
-        if self.path != "/event":
+        if self.path not in ("/event", "/usage"):
             return self._send(404)
         if not self._authorized():
             return self._send(401)
@@ -185,6 +241,12 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
         except ValueError:
             return self._send(400)
+        if self.path == "/usage":
+            limits = clean_limits(data)
+            if not limits:
+                return self._send(400)
+            apply_usage(limits)
+            return self._send(200)
         if not isinstance(data, dict) or data.get("state") not in VALID_STATES:
             return self._send(400)
         session = str(data.get("session") or "unknown")[:100]

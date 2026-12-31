@@ -224,7 +224,7 @@ Shows what Claude Code is doing on the owner's computer. Three parts:
 ```
 tools/claude_status_hook.py   runs on the OWNER'S COMPUTER, called by Claude Code hooks
 status_server.py              runs on this device, receives the messages
-apps/status/app.py            the Status app: full-screen color + chime
+apps/status/app.py            the Status app: status color + chime, and plan usage
 ```
 
 - The hook script sends `{"session", "project", "state"}` to the receiver with
@@ -248,6 +248,15 @@ apps/status/app.py            the Status app: full-screen color + chime
   `status_server.py`), so a closed or crashed Claude Code window cannot leave a
   stale status on the screen. Apps should read sessions with
   `read_active_sessions()`, not `read_sessions()`.
+- **Plan usage.** The same script, run as Claude Code's status line
+  (`claude_status_hook.py statusline`, in the example settings), sends the 5-hour
+  and weekly limits (used percentage and reset time) as a POST to `/usage`, and
+  shows them in Claude Code as "5h 23% | week 41%". It sends only when the figures
+  change, or every five minutes. The receiver keeps them in `state/usage.json`;
+  apps read them with `status_server.read_usage()`. Claude Code only reports these
+  for Pro, Max, and Ultra plans, so other accounts show "No plan usage yet". An
+  owner's own status line keeps working: put its command in `~/.desk_status.json`
+  as `"statusline_command"`.
 - Run the receiver with `python3 status_server.py`. It is not set up to start
   at boot yet.
 - Preview the Status screen without any hooks:
