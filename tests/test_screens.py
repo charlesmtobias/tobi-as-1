@@ -292,6 +292,13 @@ def test_clock_tabs(screen, frozen, dark):
     mode = "dark" if dark else "light"
     app = clock_app(screen, dark)
     now = frozen.now
+    draw_clock(app, "analog_%s" % mode, now)
+    app.data["face"] = "digital"
+    draw_clock(app, "digital_%s" % mode, now)
+    tk.set_setting("clock_24h", True)
+    draw_clock(app, "digital_24h_%s" % mode, now)
+    tk.set_setting("clock_24h", False)
+    app.tab = 1
     draw_clock(app, "stopwatch_idle_%s" % mode, now)
     sw = app.data["stopwatch"]
     tk.sw_start(sw, now - 100)
@@ -300,7 +307,7 @@ def test_clock_tabs(screen, frozen, dark):
     draw_clock(app, "stopwatch_running_%s" % mode, now)
     tk.sw_stop(sw, now)
     draw_clock(app, "stopwatch_stopped_%s" % mode, now)
-    app.tab = 1
+    app.tab = 2
     draw_clock(app, "timer_idle_%s" % mode, now)
     tk.cd_start(app.data["timer"], now - 75)
     draw_clock(app, "timer_running_%s" % mode, now)
@@ -310,7 +317,7 @@ def test_clock_tabs(screen, frozen, dark):
     draw_clock(app, "timer_ringing_%s" % mode, now)
     draw_clock(app, "timer_ringing_blink_%s" % mode, now + 0.5)
     tk.cd_reset(app.data["timer"])
-    app.tab = 2
+    app.tab = 3
     draw_clock(app, "pomodoro_fresh_%s" % mode, now)
     pomo = app.data["pomodoro"]
     pomo["done"] = 2
@@ -323,7 +330,7 @@ def test_clock_tabs(screen, frozen, dark):
     pomo["phase"], pomo["cd"] = "long", tk.cd_new(tk.POMO_LENGTHS["long"])
     draw_clock(app, "pomodoro_long_%s" % mode, now)
     pomo["cd"] = tk.cd_new(tk.POMO_LENGTHS["long"])
-    app.tab = 3
+    app.tab = 4
     draw_clock(app, "world_%s" % mode, now)
     app.act("GREEN")
     app.act("DOWN")
@@ -335,13 +342,13 @@ def test_clock_tabs(screen, frozen, dark):
 def test_clock_world_unavailable(screen, frozen, monkeypatch):
     app = clock_app(screen)
     monkeypatch.setattr(tk, "zone_now", lambda zone: None)
-    app.tab = 3
+    app.tab = 4
     draw_clock(app, "world_unavailable", frozen.now)
 
 
 def test_clock_big_screen(frozen):
     app = clock_app(big_surface())
-    app.tab = 1
+    app.tab = 2
     draw_clock(app, "timer_1280", frozen.now)
 
 

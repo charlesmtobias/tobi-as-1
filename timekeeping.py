@@ -247,6 +247,10 @@ def _valid_pomo(p):
             and _valid_cd(p.get("cd")))
 
 
+CLOCK_FACES = ("analog", "digital")                      # the Clock tab's designs
+OLD_CLOCK_TABS = ["Stopwatch", "Timer", "Pomodoro", "World Clock"]   # the tab numbers saved by older versions
+
+
 def load_clock():
     """Read state/clock.json, replacing anything missing or damaged with defaults."""
     data = _read_json(CLOCK_FILE, {})
@@ -255,13 +259,19 @@ def load_clock():
         "timer": data["timer"] if _valid_cd(data.get("timer")) else cd_new(TIMER_DEFAULT),
         "pomodoro": data["pomodoro"] if _valid_pomo(data.get("pomodoro")) else pomo_new(),
         "world": list(DEFAULT_WORLD),
-        "tab": 0,
+        "tab": "Clock",
+        "face": "analog",
     }
     world = data.get("world")
     if isinstance(world, list) and all(isinstance(z, str) for z in world):
         clock["world"] = world[:5]
-    if isinstance(data.get("tab"), int):
-        clock["tab"] = data["tab"] % 4
+    tab = data.get("tab")
+    if isinstance(tab, str):
+        clock["tab"] = tab
+    elif isinstance(tab, int) and not isinstance(tab, bool):     # saved before tabs had names
+        clock["tab"] = OLD_CLOCK_TABS[tab % len(OLD_CLOCK_TABS)]
+    if data.get("face") in CLOCK_FACES:
+        clock["face"] = data["face"]
     return clock
 
 

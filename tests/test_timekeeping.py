@@ -169,14 +169,15 @@ def test_load_clock_defaults():
     assert clock["timer"] == tk.cd_new(tk.TIMER_DEFAULT)
     assert clock["pomodoro"] == tk.pomo_new()
     assert clock["world"] == tk.DEFAULT_WORLD
-    assert clock["tab"] == 0
+    assert clock["tab"] == "Clock" and clock["face"] == "analog"
 
 
 def test_load_clock_round_trip():
     clock = tk.load_clock()
     tk.sw_start(clock["stopwatch"], 5)
     clock["world"] = ["Asia/Tokyo"]
-    clock["tab"] = 3
+    clock["tab"] = "Pomodoro"
+    clock["face"] = "digital"
     tk.save_clock(clock)
     assert tk.load_clock() == clock
 
@@ -188,6 +189,7 @@ def test_load_clock_replaces_damaged_parts():
         "pomodoro": {"phase": "nap", "done": 0, "cd": tk.cd_new(5)},
         "world": ["A", "B", "C", "D", "E", "F", "G"],
         "tab": 6,
+        "face": "sundial",
     }
     with open(tk.CLOCK_FILE, "w") as f:
         json.dump(data, f)
@@ -196,7 +198,15 @@ def test_load_clock_replaces_damaged_parts():
     assert clock["timer"] == tk.cd_new(tk.TIMER_DEFAULT)
     assert clock["pomodoro"] == tk.pomo_new()
     assert clock["world"] == ["A", "B", "C", "D", "E"]
-    assert clock["tab"] == 2
+    assert clock["tab"] == "Pomodoro"                       # old tab numbers become names
+    assert clock["face"] == "analog"
+    for number, name in enumerate(["Stopwatch", "Timer", "Pomodoro", "World Clock"]):
+        with open(tk.CLOCK_FILE, "w") as f:
+            json.dump({"tab": number}, f)
+        assert tk.load_clock()["tab"] == name
+    with open(tk.CLOCK_FILE, "w") as f:
+        json.dump({"tab": True}, f)
+    assert tk.load_clock()["tab"] == "Clock"
 
 
 def test_load_clock_rejects_bad_world_and_bool_numbers():
@@ -205,7 +215,7 @@ def test_load_clock_rejects_bad_world_and_bool_numbers():
                    "timer": {"length": True, "left": 1, "end": None}}, f)
     clock = tk.load_clock()
     assert clock["world"] == tk.DEFAULT_WORLD
-    assert clock["tab"] == 0
+    assert clock["tab"] == "1"                              # a name; the Clock app ignores ones it does not know
     assert clock["timer"] == tk.cd_new(tk.TIMER_DEFAULT)
 
 

@@ -370,8 +370,12 @@ stars until Show is pressed.
 
 ## Clock app and timers
 
-`apps/clock/app.py` has four tabs: Stopwatch, Timer, Pomodoro, and World Clock.
-LEFT / RIGHT change tabs. GREEN is the main action (start, stop, pause, dismiss),
+`apps/clock/app.py` has five tabs: Clock, Stopwatch, Timer, Pomodoro, and World
+Clock. LEFT / RIGHT change tabs. The Clock tab is a desk clock with two designs,
+analog (with a second hand) and digital (with smaller seconds and the date); UP /
+DOWN, GREEN, or a tap switch between them, and the choice is saved as `face` in
+`state/clock.json`. The open tab is saved there by name (`"tab": "Timer"`), so
+adding a tab does not move anyone to the wrong one. GREEN is the main action (start, stop, pause, dismiss),
 RED the secondary one (lap, reset, skip). Everything also has an on-screen button.
 The pomodoro runs 25 minutes of focus, a 5 minute break, and a 15 minute break
 after every fourth focus session (`POMO_LENGTHS` in `timekeeping.py`).
