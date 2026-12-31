@@ -256,3 +256,27 @@ def test_stop_recording():
     proc = Proc()
     hardware.stop_recording(proc)
     assert proc.log == ["terminate", ("wait", 2)]
+
+
+# BCM GPIO number -> physical pin on the Pi's 40-pin header.
+HEADER = {2: 3, 3: 5, 4: 7, 5: 29, 6: 31, 7: 26, 8: 24, 9: 21, 10: 19, 11: 23, 12: 32, 13: 33,
+          14: 8, 15: 10, 16: 36, 17: 11, 18: 12, 19: 35, 20: 38, 21: 40, 22: 15, 23: 16, 24: 18,
+          25: 22, 26: 37, 27: 13}
+
+
+def test_wiring_docs_match_the_pins():
+    """The wiring table in CLAUDE.md and the comments in hardware.py must agree
+    with PINS, so a re-wire cannot leave the documentation behind."""
+    import os
+    import re
+    root = os.path.dirname(hardware.__file__)
+    table = {}
+    for line in open(os.path.join(root, "CLAUDE.md"), encoding="utf-8"):
+        match = re.match(r"\|\s*([A-Z]+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|", line)
+        if match:
+            table[match.group(1)] = (int(match.group(2)), int(match.group(3)))
+    assert table == {name: (pin, HEADER[pin]) for name, pin in hardware.PINS.items()}
+    source = open(hardware.__file__, encoding="utf-8").read()
+    for name, pin in hardware.PINS.items():
+        line = re.search(r'"%s":\s*%d,\s*# physical pin (\d+)' % (name, pin), source)
+        assert line and int(line.group(1)) == HEADER[pin], name

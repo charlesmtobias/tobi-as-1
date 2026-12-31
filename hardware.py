@@ -40,8 +40,8 @@ PINS = {
     "RIGHT":  23,  # physical pin 16, joystick right (was GPIO26, now damaged)
     "SELECT": 24,  # physical pin 18, joystick center press
     "A":      16,  # physical pin 36, primary action button
-    "B":      12,  # physical pin 15, secondary action button
-    "TALK":   22,  # physical pin 32, push-to-talk / record
+    "B":      12,  # physical pin 32, secondary action button (swapped with TALK for cable length)
+    "TALK":   22,  # physical pin 15, push-to-talk / record
 }
 
 # BCM pins used by the audio HAT. Do NOT assign these to anything else.

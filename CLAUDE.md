@@ -42,8 +42,8 @@ pull-ups enabled. Pin numbers are BCM (GPIO) numbers.
 | RIGHT   | 23   | 16 |
 | SELECT  | 24   | 18 |
 | A       | 16   | 36 |
-| B       | 22   | 15 |
-| TALK    | 12   | 32 |
+| B       | 12   | 32 |
+| TALK    | 22   | 15 |
 
 Other connections, none of which are available to apps:
 
