@@ -173,6 +173,29 @@ you want: `CLAUDE.md` in the project tells Claude how the device works, what
 hardware it has, and the rules apps follow. `apps/hello/` is a small example to
 copy.
 
+### Ideas to try
+
+None of these are built. Each one is a good first project:
+
+- **Voice notes to text.** Turn Notes' recordings into text on the device, with a
+  small offline speech model (one of 40 to 75 MB suits the SD card).
+- **Sync notes to your computer.** Copy new recordings (or their text) to your
+  computer automatically.
+- **Talk to Claude.** Hold YELLOW in the Claude app to send a spoken message to
+  the Claude Code session that's waiting for you.
+- **Photos from a USB drive.** The device doesn't open USB drives by itself
+  (there is no desktop running to do it). Mount them automatically and let
+  Picture Frame show the photos on them.
+- **Upload photos from your phone.** A small web page served by the device for
+  adding photos to Picture Frame from a phone's browser.
+- **Picture Frame as a screensaver.** Start the slideshow by itself after the
+  home screen sits idle for a while.
+- **Alarms that ring in any app.** Today a timer that finishes while another app
+  is open waits until you're back on the home screen.
+- **Games.** Asteroids shows how a game reads the joystick and buttons. The
+  screen is 1280 x 720 and responds to touch, and the speaker is good for short
+  sounds.
+
 ## Passing it on
 
 To clear your notes, photos, Claude connections, and settings before giving the
