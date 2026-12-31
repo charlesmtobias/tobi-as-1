@@ -9,7 +9,7 @@ Pages:
     System              temperature, memory, disk, uptime, power health
     Power               restart and shut down
 
-Controls: UP / DOWN choose, A opens or confirms, B goes back (and leaves the
+Controls: UP / DOWN choose, GREEN opens or confirms, RED goes back (and leaves the
 app from the top menu). LEFT / RIGHT change brightness. Touch works too.
 
 Test mode: DESK_SETTINGS_DRY_RUN=1 changes nothing on the system (brightness
@@ -162,7 +162,7 @@ class App(Pages, WifiPages):
                 self.result_primary()
             else:
                 self.go("network")
-        else:                           # select a row, then press A on it
+        else:                           # select a row, then press GREEN on it
             selection = {"power": "power_sel", "confirm": "confirm_sel", "net_row": "net_sel",
                          "wifi_row": "wifi_sel", "saved_row": "saved_sel"}[kind]
             setattr(self, selection, value)
@@ -187,7 +187,7 @@ class App(Pages, WifiPages):
             rect = pygame.Rect(margin, top + i * (row_h + gap), w - 2 * margin, row_h)
             ui.row(self.screen, rect, label, self.fonts["item"], i == self.sel)
             self.taps.append((rect, ("open", i)))
-        self.hint("UP / DOWN choose  |  A opens  |  B leaves")
+        self.hint("UP / DOWN choose  |  GREEN opens  |  RED leaves")
 
 
 # --------------------------------------------------------------------------

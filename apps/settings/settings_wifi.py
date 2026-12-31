@@ -217,7 +217,7 @@ class WifiPages:
         for i, label in enumerate(("Join a Wi-Fi network", "Saved networks", "Connection details")):
             rect = pygame.Rect(margin, top + i * (row_h + gap), w - 2 * margin, row_h)
             self.chevron_row(rect, label, i == self.net_sel, "net_row", i)
-        self.hint("UP / DOWN choose  |  A opens  |  B goes back")
+        self.hint("UP / DOWN choose  |  GREEN opens  |  RED goes back")
 
     def signal_bars(self, right, cy, signal, on, off):
         count = 4 if signal >= 75 else 3 if signal >= 50 else 2 if signal >= 25 else 1
@@ -280,7 +280,7 @@ class WifiPages:
         if self.message:
             bad = not self.message.startswith("Already")
             self.center(self.message, "small", tone("bad") if bad else tone("ok"), int(h * 0.86))
-        self.hint("UP / DOWN choose  |  A joins  |  B goes back")
+        self.hint("UP / DOWN choose  |  GREEN joins  |  RED goes back")
 
     def draw_wifi_connecting(self):
         w, h = self.screen.get_size()
@@ -345,4 +345,4 @@ class WifiPages:
             self.taps.append((rect, ("saved_row", i)))
         if self.message:
             self.center(self.message, "small", tone("ok"), int(h * 0.86))
-        self.hint("UP / DOWN choose  |  A forgets the network  |  B goes back")
+        self.hint("UP / DOWN choose  |  GREEN forgets the network  |  RED goes back")

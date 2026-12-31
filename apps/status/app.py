@@ -1,4 +1,4 @@
-"""Status: shows what Claude Code is doing on the owner's computer.
+"""Claude: shows what Claude Code is doing on the owner's computer.
 
 Reads the state kept by status_server.py (which must be running) and fills
 the top of the screen with one color:

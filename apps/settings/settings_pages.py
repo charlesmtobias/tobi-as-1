@@ -133,7 +133,7 @@ class Pages:
 
         if self.message:
             self.center(self.message, "small", tone("bad"), int(h * 0.74))
-        self.hint("UP / DOWN choose  |  LEFT / RIGHT change  |  B goes back")
+        self.hint("UP / DOWN choose  |  LEFT / RIGHT change  |  RED goes back")
 
     # ---- Time & clock, and the time zone list -------------------------------------
     def act_time(self, name):
@@ -188,7 +188,7 @@ class Pages:
         now = tk.now_local()
         preview = "Now:  %s   %s" % (tk.format_time(now), tk.format_date(now))
         self.text(preview, "small", theme.DIM, margin, top + 2 * (row_h + gap) + int(h * 0.03))
-        self.hint("UP / DOWN choose  |  A changes it  |  B goes back")
+        self.hint("UP / DOWN choose  |  GREEN changes it  |  RED goes back")
 
     def draw_zones(self):
         w, h = self.screen.get_size()
@@ -211,7 +211,7 @@ class Pages:
         if self.message:
             ok = self.message.startswith("Time zone set")
             self.center(self.message, "small", tone("ok") if ok else tone("bad"), int(h * 0.86))
-        self.hint("UP / DOWN choose  |  A applies  |  B goes back")
+        self.hint("UP / DOWN choose  |  GREEN applies  |  RED goes back")
 
     # ---- Power -------------------------------------------------------------------
     def act_power(self, name):
@@ -243,7 +243,7 @@ class Pages:
             self.taps.append((rect, ("power", i)))
         if self.message:
             self.center(self.message, "small", tone("bad"), int(h * 0.74))
-        self.hint("UP / DOWN choose  |  A selects  |  B goes back")
+        self.hint("UP / DOWN choose  |  GREEN selects  |  RED goes back")
 
     def draw_bye(self):
         h = self.screen.get_height()
@@ -268,7 +268,7 @@ class Pages:
             ui.blit_left(self.screen, self.fonts["small"].render(label, True, theme.DIM), rect, 24)
             ui.blit_left(self.screen, self.fonts["item"].render(str(value)[:44], True, tone(row_tone)),
                          rect, int(w * 0.26))
-        self.hint(hint or "B or tap Back to return")
+        self.hint(hint or "RED or tap Back to return")
 
     # ---- the confirmation dialog -------------------------------------------------------
     def act_confirm(self, name):

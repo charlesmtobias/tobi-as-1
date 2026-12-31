@@ -198,7 +198,7 @@ yet: turning the speech into text, and syncing notes to the owner's computer.
 ## Look and feel
 
 The device uses an Apple-style theme with a light and a dark mode, defined once
-in `theme.py`. The launcher, Settings, Clock, Status, and Hello all use it. The
+in `theme.py`. The launcher, Settings, Clock, Claude, Notes, and Hello all use it. The
 owner picks the mode in Settings > Display (saved as `dark_mode` in
 `state/settings.json`). New utility apps should use the theme too:
 
@@ -239,7 +239,7 @@ ORDER = 7                  # optional: its place on the home screen
 ```
 
 Apps with an `ORDER` come first, lowest number first (Hello World 1, Claude 2,
-Asteroids 3, Picture Frame 4, Clock 5, Settings 6); apps without one follow,
+Asteroids 3, Picture Frame 4, Clock 5, Settings 6, Notes 7); apps without one follow,
 sorted by name. The owner can rearrange the icons on the device, which saves
 `app_order` (a list of folder names) in `state/settings.json`; that order wins over
 `ORDER`, and apps not in it (new ones) follow at the end. Icons are flat: one tile
