@@ -129,3 +129,24 @@ def test_hardware_volume_with_amixer(monkeypatch):
     assert calls[-1][-2:] == ["Speaker", "100%"] and "wm8960soundcard" in calls[-1]
     Done.returncode = 1
     assert hardware.write_volume(0.5) == "Could not change the volume"
+
+
+def test_ui_run_uses_the_apps_screen(monkeypatch):
+    """On the Pi's SDL, get_surface() swaps the window surface and the app's own
+    screen then fails every blit. ui.run must use the screen it is given."""
+    import ui
+
+    def forbidden():
+        raise AssertionError("ui.run must not call pygame.display.get_surface()")
+    monkeypatch.setattr(pygame.display, "get_surface", forbidden)
+    monkeypatch.setattr(pygame.display, "flip", lambda: None)
+    pygame.font.init()
+    screen = pygame.Surface((1280, 720))
+
+    class NoButtons:
+        def get_events(self):
+            return []
+    frames = []
+    ui.run(NoButtons(), lambda name, now: None, lambda event, now: None,
+           lambda now: frames.append(now), fps=1000, done=lambda: len(frames) >= 2, screen=screen)
+    assert len(frames) == 2

@@ -41,7 +41,8 @@ NAV_KEYS = {**ARROWS, pygame.K_SPACE: "GREEN", pygame.K_RETURN: "GREEN",
 # --------------------------------------------------------------------------
 # The main loop
 # --------------------------------------------------------------------------
-def run(controls, on_control, on_event, frame, fps, done=lambda: False, on_panel_request=None):
+def run(controls, on_control, on_event, frame, fps, done=lambda: False, on_panel_request=None,
+        screen=None):
     """Run an app's main loop until done() is true or the window is closed.
 
     Each frame: on_control(name, now) for every button press, then
@@ -50,35 +51,39 @@ def run(controls, on_control, on_event, frame, fps, done=lambda: False, on_panel
     start of the frame. fps is a number, or a function called after each frame
     that returns one. Closing the window (QUIT) finishes the frame first.
 
-    The quick panel (quickpanel.py: swipe down from the top) is built in. While
-    it is open, the app gets no presses or events, and frame() still draws under
+    Pass screen (the surface hardware.open_screen() returned) to get the quick
+    panel (quickpanel.py: swipe down from the top). Never fetch it again with
+    pygame.display.get_surface(): on the Pi's SDL that replaces the window's
+    surface, and the app's own copy then fails every blit ("Surfaces must not be
+    locked during blit"). Without screen there is no panel. While it is open, the app gets no presses or events, and frame() still draws under
     it. Its Wi-Fi button leaves for Settings > Network, unless on_panel_request
     is given: then on_panel_request("wifi") is called instead.
     """
     import quickpanel
     clock = pygame.time.Clock()
-    panel = quickpanel.QuickPanel(pygame.display.get_surface())
+    panel = quickpanel.QuickPanel(screen) if screen is not None else None
     closed = False
     while not (closed or done()):
         now = time.time()
         for name in controls.get_events():
-            if not panel.act(name, now):
+            if not (panel and panel.act(name, now)):
                 on_control(name, now)
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 closed = True
-            elif not panel.event(event, now):
+            elif not (panel and panel.event(event, now)):
                 on_event(event, now)
-        request = panel.take_request()
+        request = panel.take_request() if panel else None
         if request and on_panel_request:
             on_panel_request(request)
         elif request:
             quickpanel.switch_to_settings(controls, "network")
             return
         frame(now)
-        panel.draw(now)
+        if panel:
+            panel.draw(now)
         pygame.display.flip()
-        clock.tick(30 if panel.open else (fps() if callable(fps) else fps))
+        clock.tick(30 if panel and panel.open else (fps() if callable(fps) else fps))
 
 
 def is_tap(event):

@@ -433,7 +433,8 @@ def main():
         state["taps"] = render(screen, fonts, state["sessions"], state["chime_on"], now, state["usage"],
                                request, note)
 
-    ui.run(controls, on_control, on_event, frame, fps=10, done=lambda: not state["running"])
+    ui.run(controls, on_control, on_event, frame, fps=10, done=lambda: not state["running"],
+           screen=screen)
     controls.close()
     pygame.quit()
 

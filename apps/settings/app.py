@@ -227,7 +227,8 @@ def main():
 
     ui.run(controls, lambda name, now: app.act(name), on_event, frame,
            fps=lambda: 30 if (app.keyboard or app.job) else 10, done=lambda: app.quit,
-           on_panel_request=lambda request: app.go("network"))
+           on_panel_request=lambda request: app.go("network"),
+           screen=screen)
     controls.close()
     pygame.quit()
 

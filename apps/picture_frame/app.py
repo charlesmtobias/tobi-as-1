@@ -619,7 +619,8 @@ def main():
 
     try:
         ui.run(controls, frame.act, on_event, update_and_draw,
-               fps=lambda: 30 if frame.fading else 10, done=lambda: frame.quit)
+               fps=lambda: 30 if frame.fading else 10, done=lambda: frame.quit,
+               screen=screen)
     finally:
         frame.persist()
         controls.close()

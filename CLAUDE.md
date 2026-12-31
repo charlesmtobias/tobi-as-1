@@ -223,7 +223,7 @@ the same in both modes. To test a mode, run with `DESK_THEME=dark` or
 `DESK_THEME=light`.
 
 `ui.py` has the pieces the utility apps share, so a new app need not copy them:
-`ui.run(...)` (the per-frame loop: buttons, events, draw, flip), `ui.NAV_KEYS`
+`ui.run(..., screen=screen)` (the per-frame loop: buttons, events, draw, the quick panel, flip), `ui.NAV_KEYS`
 (arrows, SPACE / ENTER as GREEN, BACKSPACE / LEFT CTRL as RED, E as EDIT),
 `ui.Touch` (tells a tap, reported when the finger lifts, from a held finger, which
 should open the same settings as EDIT), `ui.hit(taps, pos)` for touch, and `ui.row`, `ui.pill_button`, `ui.switch`, `ui.progress_bar`, `ui.shade`
@@ -425,8 +425,11 @@ any app: volume and brightness sliders and the Wi-Fi network, with a Wi-Fi
 settings button. While it is open it takes every press and touch (a game pauses):
 UP / DOWN choose a row, LEFT / RIGHT change it (a tick plays at the new volume),
 GREEN on Wi-Fi opens Settings > Network, and RED, a swipe up, or a tap below it
-closes it. `ui.run()` builds it in, so apps using it need nothing; the launcher,
-Asteroids, and Hello add it to their own loops (see the module's docstring). The
+closes it. Apps get it by passing `screen=screen` to `ui.run()`; the launcher,
+Asteroids, and Hello add it to their own loops (see the module's docstring). Never
+call `pygame.display.get_surface()` for it: on the Pi's SDL that swaps the window's
+surface, and the app's own `screen` then fails every blit ("Surfaces must not be
+locked during blit"). The
 Wi-Fi button replaces the app's process with Settings on the Network page, so
 closing Settings returns home.
 

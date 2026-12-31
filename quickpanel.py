@@ -8,7 +8,7 @@ takes all input, so the app underneath gets nothing (a game is paused):
     GREEN or a tap on Wi-Fi     open Settings > Network (see request)
     RED, a swipe up, or a tap below the panel     close it
 
-ui.run() puts one in every app that uses it. An app with its own loop adds:
+ui.run(..., screen=screen) puts one in an app. An app with its own loop adds:
 
     panel = quickpanel.QuickPanel(screen)
     # each pygame event:   if panel.event(event, now): continue

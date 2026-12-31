@@ -424,7 +424,8 @@ def main():
 
     try:
         ui.run(controls, app.act, on_event, frame,
-               fps=lambda: 30 if app.state != "idle" else 10, done=lambda: app.quit)
+               fps=lambda: 30 if app.state != "idle" else 10, done=lambda: app.quit,
+               screen=screen)
     finally:
         app.close(time.time())
         controls.close()

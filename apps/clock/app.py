@@ -670,7 +670,8 @@ def main():
         return 30 if stopwatch_running else 10
 
     ui.run(controls, lambda name, now: app.act(name), on_event, frame, fps,
-           done=lambda: app.quit)
+           done=lambda: app.quit,
+           screen=screen)
     controls.close()
     pygame.quit()
 
