@@ -560,10 +560,10 @@ known-good commit. `DESK_SAVE_SCREENS=<folder>` saves them all as PNGs to look a
 
 ## Known unknowns (update this file when verified)
 
-- [ ] The audio card for playback. `aplay -l` shows the HAT as card 1,
-      `wm8960soundcard` (the volume uses it by name), but `AUDIO_CARD` is still
-      None (the system default). If the speaker is silent, set it in `hardware.py`
-      (for example `"plughw:wm8960soundcard"`). Hello's Test speaker and Test mic buttons
+- [x] The audio card for playback. `aplay -l` shows the HAT as card 1,
+      `wm8960soundcard` (the volume uses it by name). `AUDIO_CARD` stays None:
+      the system default already plays through the HAT's speaker (verified with
+      the quick panel's volume tick). Hello's Test speaker and Test mic buttons
       show whether playing and recording work (a failure shows in red).
 - [ ] Whether the microphones need 2-channel recording (`RECORD_CHANNELS` in
       `hardware.py`).
