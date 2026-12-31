@@ -11,10 +11,7 @@
       { "hooks": [ { "type": "command", "command": "python3 ~/claude_status_hook.py working" } ] }
     ],
     "PermissionRequest": [
-      { "hooks": [ { "type": "command", "command": "python3 ~/claude_status_hook.py needs_you" } ] }
-    ],
-    "Notification": [
-      { "hooks": [ { "type": "command", "command": "python3 ~/claude_status_hook.py needs_you" } ] }
+      { "hooks": [ { "type": "command", "command": "python3 ~/claude_status_hook.py permission", "timeout": 120 } ] }
     ],
     "StopFailure": [
       { "hooks": [ { "type": "command", "command": "python3 ~/claude_status_hook.py needs_you" } ] }

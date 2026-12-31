@@ -389,6 +389,11 @@ def test_status(screen, frozen, dark):
     usage = {"limits": {"five_hour": {"used_percentage": 75, "resets_at": FIXED_EPOCH - 5}}, "updated": FIXED_EPOCH - 9000}
     status.render(screen, fonts, {}, True, FIXED_EPOCH, usage)
     check("status_usage_reset_%s" % mode, screen)
+    request = {"id": "r", "tool": "Bash", "project": "tobi-as-1", "asked": FIXED_EPOCH - 6, "expires": FIXED_EPOCH + 24,
+               "detail": "git push origin master && python -m pytest -q tests/test_status_server.py --maxfail=1"}
+    needs = {"s": {"state": "needs_you", "project": "tobi-as-1", "since": FIXED_EPOCH - 20}}
+    status.render(screen, fonts, needs, True, FIXED_EPOCH, usage, request)
+    check("status_permission_%s" % mode, screen)
 
 
 # ---- picture frame ---------------------------------------------------------------------

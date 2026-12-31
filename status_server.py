@@ -26,6 +26,22 @@ HTTP POST to /usage (also with the password):
 Either window may be missing. The latest is kept in state/usage.json; apps read
 it with read_usage(). Claude Code only reports these for Pro, Max, and Ultra plans.
 
+Permission requests: when Claude Code asks permission to use a tool, the hook
+script can ask the device instead, so the owner can allow or deny it with GREEN
+or RED in the Claude app. All with the password:
+
+    POST /permission            {"session", "project", "tool", "detail", "seconds"}
+                                -> {"id": "..."}; open for `seconds` (at most 300)
+    GET  /permission/<id>       -> {"answer": "allow" | "deny" | null | "gone"}
+    POST /permission/<id>/cancel   the hook stopped waiting
+
+The answer itself comes from the Claude app, as a POST to /permission/<id>/answer
+with {"answer": "allow" | "deny"}. That is only accepted from this device itself
+(127.0.0.1), so nothing else on the network can approve anything. A request is
+also withdrawn as soon as its session moves on (it was answered on the computer).
+Apps read the open requests with read_permissions() and answer with
+answer_permission().
+
 Other endpoints:
     GET /health   returns {"ok": true}, no password needed
     GET /status   returns all sessions and the usage as JSON, password needed
@@ -36,10 +52,12 @@ Port:    8765 (override with DESK_STATUS_PORT)
 
 import json
 import os
+import re
 import secrets
 import sys
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -47,6 +65,9 @@ STATE_DIR = os.environ.get("DESK_STATE_DIR", os.path.join(ROOT, "state"))
 STATE_FILE = os.path.join(STATE_DIR, "status.json")
 TOKEN_FILE = os.path.join(STATE_DIR, "token.txt")
 USAGE_FILE = os.path.join(STATE_DIR, "usage.json")
+PERMISSION_FILE = os.path.join(STATE_DIR, "permissions.json")
+MAX_PERMISSION_SECONDS = 300
+LOCAL_ADDRESSES = ("127.0.0.1", "::1")     # only the device itself may answer a permission request
 
 PORT = int(os.environ.get("DESK_STATUS_PORT", "8765"))
 VALID_STATES = ("idle", "working", "needs_you", "done", "ended")
@@ -127,6 +148,8 @@ def apply_event(session, project, state, now=None):
                 }
         sessions = fresh(sessions, now)
         _write_sessions(sessions)
+    if state != "needs_you":
+        withdraw_permissions(session, now=now)      # it moved on: answered on the computer
 
 
 # --------------------------------------------------------------------------
@@ -172,6 +195,109 @@ def read_usage():
     if not isinstance(usage, dict) or not isinstance(usage.get("limits"), dict):
         return {}
     return usage
+
+
+# --------------------------------------------------------------------------
+# Permission requests (allow or deny from the device)
+# --------------------------------------------------------------------------
+def _read_requests():
+    try:
+        with open(PERMISSION_FILE, encoding="utf-8") as f:
+            requests = json.load(f).get("requests", {})
+        return requests if isinstance(requests, dict) else {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def _write_requests(requests, now):
+    # Forget requests a minute after they closed, so the file stays small.
+    requests = {rid: r for rid, r in requests.items() if now - r.get("expires", 0) < 60}
+    os.makedirs(STATE_DIR, exist_ok=True)
+    tmp = PERMISSION_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"requests": requests}, f)
+    os.replace(tmp, PERMISSION_FILE)
+
+
+def open_permission(session, project, tool, detail, seconds, now=None):
+    """Record a new request from the hook. Returns its id."""
+    now = time.time() if now is None else now
+    seconds = max(1.0, min(float(seconds), MAX_PERMISSION_SECONDS))
+    rid = secrets.token_hex(6)
+    with _lock:
+        requests = _read_requests()
+        requests[rid] = {"session": session, "project": project, "tool": tool, "detail": detail,
+                         "asked": now, "expires": now + seconds, "answer": None}
+        _write_requests(requests, now)
+    return rid
+
+
+def permission_answer(rid, now=None):
+    """What the hook gets when it asks: "allow", "deny", None (still open), or
+    "gone" (withdrawn, timed out, or unknown). A given answer is handed over once."""
+    now = time.time() if now is None else now
+    with _lock:
+        requests = _read_requests()
+        request = requests.get(rid)
+        if request is None or request.get("withdrawn"):
+            return "gone"
+        if request.get("answer"):
+            answer = request["answer"]
+            request["withdrawn"] = True             # handed over
+            _write_requests(requests, now)
+            return answer
+        return None if now < request.get("expires", 0) else "gone"
+
+
+def answer_request(rid, answer, now=None):
+    """Record the owner's answer. False if the request is no longer open."""
+    now = time.time() if now is None else now
+    if answer not in ("allow", "deny"):
+        return False
+    with _lock:
+        requests = _read_requests()
+        request = requests.get(rid)
+        if not request or request.get("answer") or request.get("withdrawn") or now >= request.get("expires", 0):
+            return False
+        request["answer"] = answer
+        _write_requests(requests, now)
+    return True
+
+
+def withdraw_permissions(session=None, rid=None, now=None):
+    """Close the open requests of a session (or one request by id)."""
+    now = time.time() if now is None else now
+    with _lock:
+        requests = _read_requests()
+        changed = False
+        for key, request in requests.items():
+            if (rid is not None and key == rid) or (session is not None and request.get("session") == session):
+                if not request.get("withdrawn") and not request.get("answer"):
+                    request["withdrawn"] = True
+                    changed = True
+        if changed:
+            _write_requests(requests, now)
+
+
+def read_permissions(now=None):
+    """The requests waiting for the owner, oldest first: [{"id", "session",
+    "project", "tool", "detail", "asked", "expires"}]."""
+    now = time.time() if now is None else now
+    waiting = [dict(r, id=rid) for rid, r in _read_requests().items()
+               if not r.get("answer") and not r.get("withdrawn") and now < r.get("expires", 0)]
+    return sorted(waiting, key=lambda r: r.get("asked", 0))
+
+
+def answer_permission(rid, answer):
+    """For apps: send the owner's answer to the receiver. True if it took."""
+    request = urllib.request.Request(
+        "http://127.0.0.1:%d/permission/%s/answer" % (PORT, rid), method="POST",
+        data=json.dumps({"answer": answer}).encode(), headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=2) as response:
+            return response.status == 200
+    except Exception:
+        return False
 
 
 # --------------------------------------------------------------------------
@@ -224,23 +350,54 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 return self._send(401)
             return self._send(200, {"sessions": read_sessions(), "usage": read_usage()})
+        match = re.fullmatch(r"/permission/([0-9a-f]{1,32})", self.path)
+        if match:
+            if not self._authorized():
+                return self._send(401)
+            return self._send(200, {"answer": permission_answer(match.group(1))})
         self._send(404)
 
-    def do_POST(self):
-        if self.path not in ("/event", "/usage"):
-            return self._send(404)
-        if not self._authorized():
-            return self._send(401)
+    def _body(self):
+        """The JSON body, or None if it is missing, too big, or not JSON."""
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
-            return self._send(400)
+            return None
         if length <= 0 or length > MAX_BODY:
-            return self._send(400)
+            return None
         try:
-            data = json.loads(self.rfile.read(length))
+            return json.loads(self.rfile.read(length))
         except ValueError:
+            return None
+
+    def do_POST(self):
+        match = re.fullmatch(r"/permission/([0-9a-f]{1,32})/(answer|cancel)", self.path)
+        if match and match.group(2) == "answer":
+            if self.client_address[0] not in LOCAL_ADDRESSES:
+                return self._send(403)
+            data = self._body()
+            answer = data.get("answer") if isinstance(data, dict) else None
+            return self._send(200 if answer_request(match.group(1), answer) else 409)
+        if not (match or self.path in ("/event", "/usage", "/permission")):
+            return self._send(404)
+        if not self._authorized():
+            return self._send(401)
+        if match:                                           # cancel
+            withdraw_permissions(rid=match.group(1))
+            return self._send(200)
+        data = self._body()
+        if data is None:
             return self._send(400)
+        if self.path == "/permission":
+            if not isinstance(data, dict):
+                return self._send(400)
+            try:
+                seconds = float(data.get("seconds", 30))
+            except (TypeError, ValueError):
+                return self._send(400)
+            rid = open_permission(str(data.get("session") or "unknown")[:100], str(data.get("project") or "")[:60],
+                                  str(data.get("tool") or "")[:60], str(data.get("detail") or "")[:300], seconds)
+            return self._send(200, {"id": rid})
         if self.path == "/usage":
             limits = clean_limits(data)
             if not limits:

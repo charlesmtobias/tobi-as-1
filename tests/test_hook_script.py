@@ -144,3 +144,84 @@ def test_the_real_script_reaches_the_real_receiver(tmp_path, monkeypatch):
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_describe_and_decision(hook):
+    assert hook.describe({"tool_name": "Bash", "tool_input": {"command": "ls   -la\n  /tmp", "description": "x"}}) \
+        == ("Bash", "ls -la /tmp")
+    assert hook.describe({"tool_name": "Edit", "tool_input": {"file_path": "/a/b.py"}}) == ("Edit", "/a/b.py")
+    assert hook.describe({"tool_input": "odd"}) == ("a tool", "")
+    assert hook.decision("allow") == {"hookSpecificOutput": {"hookEventName": "PermissionRequest",
+                                                             "decision": {"behavior": "allow"}}}
+    deny = hook.decision("deny")["hookSpecificOutput"]["decision"]
+    assert deny["behavior"] == "deny" and deny["message"]
+
+
+@pytest.fixture
+def receiver(tmp_path, monkeypatch):
+    """A running receiver, and the environment to run the real script against it."""
+    monkeypatch.setattr(ss, "TOKEN", "pw")
+    httpd = ss.ThreadingHTTPServer(("127.0.0.1", 0), ss.Handler)
+    monkeypatch.setattr(ss.Handler, "log_message", lambda *a: None)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    home = tmp_path / "home"
+    home.mkdir()
+
+    def env(**extra):
+        (home / ".desk_status.json").write_text(json.dumps(
+            dict({"host": "127.0.0.1", "port": httpd.server_address[1], "token": "pw"}, **extra)))
+        return dict(os.environ, HOME=str(home), USERPROFILE=str(home), TMP=str(tmp_path), TEMP=str(tmp_path),
+                    TMPDIR=str(tmp_path))
+    yield env
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def ask(env, session="s7"):
+    payload = json.dumps({"session_id": session, "cwd": "/x/desk", "hook_event_name": "PermissionRequest",
+                          "tool_name": "Bash", "tool_input": {"command": "git push"}})
+    proc = subprocess.Popen([sys.executable, SCRIPT, "permission"], stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    proc.stdin.write(payload.encode())
+    proc.stdin.close()
+    return proc
+
+
+def wait_for_request():
+    import time
+    for _ in range(200):
+        waiting = ss.read_permissions()
+        if waiting:
+            return waiting[0]
+        time.sleep(0.05)
+    raise AssertionError("the request never arrived")
+
+
+@pytest.mark.parametrize("answer", ["allow", "deny"])
+def test_permission_answered_on_the_device(receiver, answer):
+    proc = ask(receiver())
+    request = wait_for_request()
+    assert (request["tool"], request["detail"], request["project"]) == ("Bash", "git push", "desk")
+    assert ss.read_sessions()["s7"]["state"] == "needs_you"
+    assert ss.answer_request(request["id"], answer)
+    out, _ = proc.communicate(timeout=30)
+    assert proc.returncode == 0
+    assert json.loads(out)["hookSpecificOutput"]["decision"]["behavior"] == answer
+
+
+def test_permission_answered_on_the_computer(receiver):
+    proc = ask(receiver())
+    wait_for_request()
+    ss.apply_event("s7", "desk", "working")              # PostToolUse: it went ahead
+    out, _ = proc.communicate(timeout=30)
+    assert proc.returncode == 0 and out == b""           # no decision: the computer's answer stands
+
+
+def test_permission_unanswered_or_turned_off(receiver):
+    proc = ask(receiver(approve_seconds=1))
+    wait_for_request()
+    out, _ = proc.communicate(timeout=30)
+    assert proc.returncode == 0 and out == b"" and ss.read_permissions() == []
+    proc = ask(receiver(approve_seconds=0), session="s8")
+    out, _ = proc.communicate(timeout=30)
+    assert out == b"" and ss.read_permissions() == [] and ss.read_sessions()["s8"]["state"] == "needs_you"

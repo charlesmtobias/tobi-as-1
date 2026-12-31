@@ -151,6 +151,8 @@
  "status_8_light": "04eefb484e697bda4d8586351d3e36653f5c50a46e36ef5d1781a82f2f8f6349",
  "status_many_dark": "eadf12d241bf5764740eb845eb429fa377731b60bae98ee4a1843321f4e041ea",
  "status_many_light": "ef53f9952dd9e8a50e76ab6c608cd9e379f32a11744ae76b0a50afa660b84bad",
+ "status_permission_dark": "1a6d5faf55651b5721d1f33297e0ce37dbba6708d8720a7589b4fd7f777d995f",
+ "status_permission_light": "5593dbe08f65ab48381a7a1445afb2d78723da0333dde3ae1ffb3a542223ab8a",
  "status_usage_dark": "c71c4d6e2b5729ef4076bf62819769ceb6a8d15d6534cf3695ca36743c4e1b08",
  "status_usage_light": "163e0a7405cd20e193e97e19f3ed8e3f37ffd5045fa12cbcd2acdf5a55cd57b3",
  "status_usage_reset_dark": "52b4267ec1a228425409d6542ed2dd470eeaf98c84233db5307212059639816a",

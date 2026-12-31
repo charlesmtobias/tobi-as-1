@@ -187,3 +187,72 @@ def test_http_usage(server):
     status, data = request(server, "GET", "/status", token="secret")
     assert data["usage"]["limits"]["five_hour"]["resets_at"] == 1_781_003_600
     assert ss.read_sessions() == {}                          # usage never touches the sessions
+
+
+# ---- permission requests --------------------------------------------------------------
+def test_permission_request_lifecycle():
+    rid = ss.open_permission("s1", "proj", "Bash", "ls", 30, now=100)
+    waiting = ss.read_permissions(now=101)
+    assert [r["id"] for r in waiting] == [rid] and waiting[0]["tool"] == "Bash" and waiting[0]["expires"] == 130
+    assert ss.permission_answer(rid, now=101) is None               # still open
+    assert ss.answer_request(rid, "maybe", now=102) is False
+    assert ss.answer_request(rid, "allow", now=102) is True
+    assert ss.answer_request(rid, "deny", now=102) is False         # answered once only
+    assert ss.read_permissions(now=102) == []
+    assert ss.permission_answer(rid, now=103) == "allow"
+    assert ss.permission_answer(rid, now=103) == "gone"             # handed over once
+    assert ss.permission_answer("nope", now=103) == "gone"
+
+
+def test_permission_requests_time_out_and_are_withdrawn():
+    old = ss.open_permission("s1", "", "Bash", "", 10, now=0)
+    assert ss.read_permissions(now=10) == [] and ss.permission_answer(old, now=10) == "gone"
+    assert ss.answer_request(old, "allow", now=11) is False
+    a = ss.open_permission("s1", "", "Edit", "", 9999, now=20)      # capped at five minutes
+    b = ss.open_permission("s2", "", "Write", "", 30, now=21)
+    assert ss.read_permissions(now=22)[0]["expires"] == 20 + ss.MAX_PERMISSION_SECONDS
+    ss.apply_event("s1", "", "needs_you", now=23)                   # still waiting: kept
+    assert len(ss.read_permissions(now=23)) == 2
+    ss.apply_event("s1", "", "working", now=24)                     # answered on the computer
+    assert [r["id"] for r in ss.read_permissions(now=24)] == [b]
+    assert ss.permission_answer(a, now=24) == "gone"
+    ss.withdraw_permissions(rid=b, now=25)
+    assert ss.read_permissions(now=25) == []
+    ss.open_permission("s3", "", "Bash", "", 30, now=1000)          # closed ones are forgotten later
+    assert set(ss._read_requests()) != {old, a, b} and old not in ss._read_requests()
+
+
+def test_permissions_damaged_file():
+    with open(ss.PERMISSION_FILE, "w") as f:
+        f.write("[1]")
+    assert ss.read_permissions() == []
+
+
+def test_http_permission_round_trip(server, monkeypatch):
+    body = json.dumps({"session": "s", "project": "p", "tool": "Bash", "detail": "rm -rf build", "seconds": 30})
+    assert request(server, "POST", "/permission", body)[0] == 401
+    status, data = request(server, "POST", "/permission", body, token="secret")
+    rid = data["id"]
+    assert status == 200 and ss.read_permissions()[0]["detail"] == "rm -rf build"
+    assert request(server, "GET", "/permission/" + rid) == (401, {"ok": False})
+    assert request(server, "GET", "/permission/" + rid, token="secret") == (200, {"answer": None})
+    monkeypatch.setattr(ss, "PORT", server)
+    assert ss.answer_permission(rid, "deny") is True                 # how the Claude app answers
+    assert ss.answer_permission(rid, "allow") is False               # too late
+    assert request(server, "GET", "/permission/" + rid, token="secret") == (200, {"answer": "deny"})
+    assert request(server, "POST", "/permission", json.dumps({"seconds": "soon"}), token="secret")[0] == 400
+    assert request(server, "POST", "/permission", "[1]", token="secret")[0] == 400
+    assert request(server, "POST", "/permission/zz/answer", json.dumps({"answer": "allow"}))[0] == 404
+
+
+def test_http_permission_cancel_and_only_the_device_answers(server, monkeypatch):
+    rid = ss.open_permission("s", "", "Bash", "", 30)
+    monkeypatch.setattr(ss, "LOCAL_ADDRESSES", ())                   # as if asked from elsewhere
+    answer = json.dumps({"answer": "allow"})
+    assert request(server, "POST", "/permission/%s/answer" % rid, answer, token="secret")[0] == 403
+    assert ss.permission_answer(rid) is None
+    assert request(server, "POST", "/permission/%s/cancel" % rid, "{}")[0] == 401
+    assert request(server, "POST", "/permission/%s/cancel" % rid, "{}", token="secret")[0] == 200
+    assert ss.read_permissions() == []
+    monkeypatch.setattr(ss, "PORT", 9)                                 # nothing listening
+    assert ss.answer_permission(rid, "allow") is False

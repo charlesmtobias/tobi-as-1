@@ -10,6 +10,15 @@ each, so the device's Status app can show it:
 
     where <state> is one of: idle, working, needs_you, done, ended.
 
+  * As the PermissionRequest hook, when Claude asks to use a tool:
+
+        python3 ~/claude_status_hook.py permission
+
+    It marks the session "needs you" and shows the request in the device's
+    Claude app, where GREEN allows it and RED denies it. It waits up to
+    "approve_seconds" (in ~/.desk_status.json, default 30; 0 turns this off)
+    for an answer, then leaves it to the usual prompt on the computer.
+
   * As the status line (the line at the bottom of Claude Code), which Claude
     Code runs after each reply with your plan's usage:
 
@@ -31,7 +40,10 @@ Setup:
   3. Merge tools/claude-hooks-example.json into ~/.claude/settings.json.
 
 This script must never get in Claude Code's way, so:
-  * as a hook it prints nothing (hook output can be fed back to Claude),
+  * as a hook it prints nothing (hook output can be fed back to Claude), except
+    the allow / deny decision of a permission request answered on the device,
+  * only a permission request waits, and only up to approve_seconds; with no
+    answer by then the usual prompt decides, as if this script were not there,
   * it always exits 0,
   * it gives up after about a second,
   * if the device cannot be reached (for example you are away from home),
@@ -55,6 +67,8 @@ USAGE_SENT_FILE = os.path.join(tempfile.gettempdir(), "desk_status_usage_sent")
 BACKOFF_SECONDS = 60
 USAGE_RESEND_SECONDS = 300      # send unchanged usage again this often, so the device knows it is current
 TIMEOUT = 1.0
+APPROVE_SECONDS = 30            # how long a permission request waits for the device
+POLL_SECONDS = 0.5
 LIMIT_WINDOWS = (("five_hour", "5h"), ("seven_day", "week"))
 
 
@@ -98,16 +112,26 @@ def read_stdin():
 
 def post(config, path, data):
     """POST JSON to the device. On failure, back off for a while."""
-    body = json.dumps(data).encode()
+    return call(config, path, data) is not None
+
+
+def call(config, path, data=None):
+    """POST data (or GET, with no data) to the device. Returns the reply's JSON
+    ({} if it has none), or None on failure, after which it backs off a while."""
+    body = None if data is None else json.dumps(data).encode()
     result = {}
 
     def send():
         try:
             request = urllib.request.Request(
-                config["base"] + path, data=body, method="POST",
+                config["base"] + path, data=body, method="GET" if body is None else "POST",
                 headers={"Content-Type": "application/json", "X-Desk-Token": config["token"]})
             with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
                 result["ok"] = response.status == 200
+                try:
+                    result["reply"] = json.loads(response.read() or b"{}")
+                except ValueError:
+                    result["reply"] = {}
         except Exception:
             result["ok"] = False
 
@@ -122,7 +146,14 @@ def post(config, path, data):
                 f.write(str(time.time()))
         except OSError:
             pass
-    return bool(result.get("ok"))
+        return None
+    reply = result.get("reply")
+    return reply if isinstance(reply, dict) else {}
+
+
+def project_of(payload):
+    cwd = str(payload.get("cwd") or "").rstrip("/\\")
+    return os.path.basename(cwd.replace("\\", "/"))
 
 
 def hook(state):
@@ -130,12 +161,67 @@ def hook(state):
     if config is None or backing_off():
         return
     _, payload = read_stdin()
-    cwd = str(payload.get("cwd") or "").rstrip("/\\")
     post(config, "/event", {
         "session": str(payload.get("session_id") or "unknown"),
-        "project": os.path.basename(cwd.replace("\\", "/")),
+        "project": project_of(payload),
         "state": state,
     })
+
+
+def describe(payload):
+    """A short line saying what Claude wants to do, for the device's screen."""
+    tool = str(payload.get("tool_name") or "a tool")
+    given = payload.get("tool_input")
+    given = given if isinstance(given, dict) else {}
+    for key in ("command", "file_path", "notebook_path", "url", "pattern", "query", "description"):
+        value = given.get(key)
+        if isinstance(value, str) and value.strip():
+            return tool, " ".join(value.split())[:300]
+    return tool, ""
+
+
+def decision(behavior):
+    result = {"behavior": behavior}
+    if behavior == "deny":
+        result["message"] = "The owner denied this from the desk device."
+    return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": result}}
+
+
+def permission():
+    """Show the request on the device and wait a while for GREEN or RED."""
+    config = load_config()
+    if config is None or backing_off():
+        return
+    _, payload = read_stdin()
+    session = str(payload.get("session_id") or "unknown")
+    if not post(config, "/event", {"session": session, "project": project_of(payload), "state": "needs_you"}):
+        return
+    try:
+        seconds = float(config.get("approve_seconds", APPROVE_SECONDS))
+    except (TypeError, ValueError):
+        seconds = APPROVE_SECONDS
+    if seconds <= 0:
+        return
+    tool, detail = describe(payload)
+    opened = call(config, "/permission", {"session": session, "project": project_of(payload),
+                                          "tool": tool, "detail": detail, "seconds": seconds})
+    rid = (opened or {}).get("id")
+    if not isinstance(rid, str):
+        return
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        time.sleep(POLL_SECONDS)
+        reply = call(config, "/permission/" + rid)
+        if reply is None:                              # the device went away
+            return
+        answer = reply.get("answer")
+        if answer in ("allow", "deny"):
+            sys.stdout.write(json.dumps(decision(answer)))
+            sys.stdout.flush()
+            return
+        if answer == "gone":                           # answered on the computer, or closed
+            return
+    call(config, "/permission/%s/cancel" % rid, {})
 
 
 def plan_limits(payload):
@@ -217,6 +303,8 @@ def main():
         return
     if sys.argv[1] == "statusline":
         statusline()
+    elif sys.argv[1] == "permission":
+        permission()
     else:
         hook(sys.argv[1])
 

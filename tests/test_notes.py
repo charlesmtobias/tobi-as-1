@@ -5,7 +5,6 @@ import pygame
 import pytest
 
 import hardware
-import timekeeping as tk
 from support import ScriptedControls, freeze_time, key, keyup, load_app, recorder
 
 

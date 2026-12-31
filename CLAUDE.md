@@ -276,7 +276,7 @@ Shows what Claude Code is doing on the owner's computer. Three parts:
 ```
 tools/claude_status_hook.py   runs on the OWNER'S COMPUTER, called by Claude Code hooks
 status_server.py              runs on this device, receives the messages
-apps/status/app.py            the Status app: status color + chime, and plan usage
+apps/status/app.py            the Status app: status color + chime, plan usage, allow / deny
 ```
 
 - The hook script sends `{"session", "project", "state"}` to the receiver with
@@ -287,19 +287,35 @@ apps/status/app.py            the Status app: status color + chime, and plan usa
   Apps read it with `status_server.read_sessions()`. Do not write that file
   from an app; go through the receiver.
 - `tools/claude-hooks-example.json` maps Claude Code events to states
-  (UserPromptSubmit and PostToolUse to working, PermissionRequest and
-  StopFailure to needs_you, Stop to done, SessionEnd to ended). The Notification
+  (UserPromptSubmit and PostToolUse to working, PermissionRequest (as
+  `permission`, below) and StopFailure to needs_you, Stop to done, SessionEnd to
+  ended). The Notification
   event is deliberately not used: Claude Code also sends it as an idle reminder,
   which made the screen turn orange when nothing needed attention. It goes into
   `~/.claude/settings.json` on the owner's computer, and the script reads its
   device address and password from `~/.desk_status.json` there.
 - The hook script is built never to slow Claude Code down: it prints nothing,
   always exits 0, gives up after about a second, and backs off for a minute
-  when the device is unreachable. Keep it that way.
+  when the device is unreachable. Keep it that way. The one exception is a
+  permission request, which waits for the device's answer (see below).
 - Sessions that go silent expire on their own (`EXPIRY_SECONDS` in
   `status_server.py`), so a closed or crashed Claude Code window cannot leave a
   stale status on the screen. Apps should read sessions with
   `read_active_sessions()`, not `read_sessions()`.
+- **Allow or deny from the device.** Run as the PermissionRequest hook
+  (`claude_status_hook.py permission`), the script marks the session needs_you and
+  opens a request on the receiver (POST `/permission`), which the Claude app shows
+  as a card: GREEN or the Allow button allows, RED or Deny denies. The script
+  polls (GET `/permission/<id>`) for up to `approve_seconds` (in
+  `~/.desk_status.json`, default 30, 0 turns it off) and prints Claude Code's
+  allow / deny decision. With no answer, or an unreachable device, it prints
+  nothing and the computer's usual prompt decides. Answering on the computer
+  moves the session on (PostToolUse sends working), which withdraws the request.
+  Only the device itself (127.0.0.1) can answer: the app posts to
+  `/permission/<id>/answer` through `status_server.answer_permission()`, and reads
+  open requests with `read_permissions()`. A deny rule in Claude Code still
+  cannot be overridden by the device. The hook's `timeout` in the example settings
+  (120 s) must stay above `approve_seconds`.
 - **Plan usage.** The same script, run as Claude Code's status line
   (`claude_status_hook.py statusline`, in the example settings), sends the 5-hour
   and weekly limits (used percentage and reset time) as a POST to `/usage`, and

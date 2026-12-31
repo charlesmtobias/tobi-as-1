@@ -12,6 +12,12 @@ If several sessions are open, the one that most needs attention is shown
 large and the others are listed below it. A short chime plays when the
 state changes to "Needs you" or "Done". YELLOW turns the chime on and off.
 
+When Claude asks permission to use a tool (and the hook script on the computer
+is set up for it, see tools/claude_status_hook.py), the request shows in a card:
+GREEN (or a tap on Allow) allows it, RED (or Deny) denies it. Answering on the
+computer instead clears the card. Unanswered, it goes back to the computer's
+usual prompt after the hook's wait (30 seconds by default).
+
 Below that is the plan usage: how much of the 5-hour and weekly limits is
 used, and when each resets. It comes from Claude Code's status line on the
 owner's computer (see tools/claude_status_hook.py), which only reports it for
@@ -189,7 +195,37 @@ def make_fonts(height):
     }
 
 
-def render(screen, fonts, sessions, chime_on, now, usage=None):
+def request_card(screen, fonts, card, request, now):
+    """A permission request, with Deny and Allow. Returns the buttons' taps."""
+    w, h = screen.get_size()
+    theme.card(screen, card, theme.CARD)
+    pad = int(w * 0.03)
+    title = "Allow %s?" % (request.get("tool") or "this tool")
+    screen.blit(fonts["big"].render(title, True, theme.TEXT), (card.x + pad, card.y + int(h * 0.025)))
+    left = max(0, int(request.get("expires", now) - now))
+    where = "%s  |  %ds left" % ((request.get("project") or "Claude Code")[:30], left)
+    info = fonts["small"].render(where, True, theme.DIM)
+    screen.blit(info, (card.right - pad - info.get_width(), card.y + int(h * 0.045)))
+    detail = request.get("detail") or ""
+    font = fonts["mid"]
+    room = card.width - 2 * pad
+    if font.size(detail)[0] > room:
+        while detail and font.size(detail + "...")[0] > room:
+            detail = detail[:-1]
+        detail += "..."
+    screen.blit(font.render(detail, True, theme.TEXT), (card.x + pad, card.y + int(h * 0.105)))
+    bw, bh = int(w * 0.22), int(h * 0.09)
+    by = card.bottom - bh - int(h * 0.03)
+    allow = pygame.Rect(card.right - pad - bw, by, bw, bh)
+    deny = pygame.Rect(allow.x - int(w * 0.02) - bw, by, bw, bh)
+    ui.pill_button(screen, deny, "RED  Deny", fonts["mid"], fill=theme.RED, color=WHITE)
+    ui.pill_button(screen, allow, "GREEN  Allow", fonts["mid"], fill=theme.GREEN, color=WHITE)
+    return [(deny, "RED"), (allow, "GREEN")]
+
+
+def render(screen, fonts, sessions, chime_on, now, usage=None, request=None, note=None):
+    """Draw the screen. Returns the taps: [(rect, "GREEN" | "RED")] while a
+    permission request is showing, else []."""
     state, top, others = summarize(sessions)
     w, h = screen.get_size()
     idle = state == "idle"
@@ -216,8 +252,14 @@ def render(screen, fonts, sessions, chime_on, now, usage=None):
         more = "  +%d more" % (len(others) - 2) if len(others) > 2 else ""
         center("Also  " + "   ".join(names) + more, fonts["small"], int(h * 0.445), sub)
 
-    # The usage card: the plan limits, with when each resets.
+    # The usage card: the plan limits, with when each resets. A permission
+    # request takes its place while it waits.
     card = pygame.Rect(int(w * 0.05), int(h * 0.60), int(w * 0.90), int(h * 0.29))
+    if request:
+        taps = request_card(screen, fonts, pygame.Rect(card.x, int(h * 0.58), card.width, int(h * 0.32)), request, now)
+        footer = "Waiting %s" % duration(now - request.get("asked", now))
+        ui.blit_hcenter(screen, fonts["small"].render(footer, True, theme.DIM), int(h * 0.92))
+        return taps
     theme.card(screen, card, theme.CARD)
     rows = limit_rows(usage, now)
     if not rows:
@@ -241,7 +283,10 @@ def render(screen, fonts, sessions, chime_on, now, usage=None):
     footer = "YELLOW: chime %s" % ("on" if chime_on else "off")
     if usage and usage.get("updated"):
         footer = "Usage updated %s ago  |  " % duration(now - usage["updated"]) + footer
+    if note:
+        footer = note
     ui.blit_hcenter(screen, fonts["small"].render(footer, True, theme.DIM), int(h * 0.92))
+    return []
 
 
 # --------------------------------------------------------------------------
@@ -253,14 +298,31 @@ def main():
     fonts = make_fonts(screen.get_height())
     demo = bool(os.environ.get("DESK_STATUS_DEMO"))
     chimes = make_chimes()
-    state = {"chime_on": True, "sessions": {}, "usage": {}, "last_read": 0.0, "previous": None, "running": True}
+    state = {"chime_on": True, "sessions": {}, "usage": {}, "last_read": 0.0, "previous": None, "running": True,
+             "requests": [], "taps": [], "note": None}
+    touch = ui.Touch()
 
     def toggle_chime():
         state["chime_on"] = not state["chime_on"]
 
+    def answer(name, now):
+        """GREEN allows and RED denies the oldest waiting permission request."""
+        if not state["requests"]:
+            return
+        request = state["requests"].pop(0)
+        allowed = name == "GREEN"
+        if status_server.answer_permission(request["id"], "allow" if allowed else "deny"):
+            note = "Allowed %s" % request.get("tool", "") if allowed else "Denied %s" % request.get("tool", "")
+        else:
+            note = "Too late: that request was already answered or closed"
+        state["note"] = (note.strip(), now + 3)
+        state["last_read"] = 0.0                # read again at once
+
     def on_control(name, now):
         if name == "YELLOW":
             toggle_chime()
+        elif name in ("GREEN", "RED"):
+            answer(name, now)
 
     def on_event(event, now):
         if event.type == pygame.KEYDOWN:
@@ -268,18 +330,28 @@ def main():
                 state["running"] = False
             elif event.key == pygame.K_t:       # laptop stand-in for YELLOW
                 toggle_chime()
+            elif ui.NAV_KEYS.get(event.key) in ("GREEN", "RED"):
+                answer(ui.NAV_KEYS[event.key], now)
+        tapped = touch.event(event, now)
+        choice = ui.hit(state["taps"], tapped) if tapped else None
+        if choice:
+            answer(choice, now)
 
     def frame(now):
         if now - state["last_read"] > 0.5:
             state["last_read"] = now
             state["sessions"] = demo_sessions(now) if demo else status_server.read_active_sessions()
             state["usage"] = demo_usage(now) if demo else status_server.read_usage()
+            state["requests"] = [] if demo else status_server.read_permissions()
             current = summarize(state["sessions"])[0]
             previous = state["previous"]
             if previous is not None and current != previous and state["chime_on"] and current in chimes:
                 play(chimes[current])
             state["previous"] = current
-        render(screen, fonts, state["sessions"], state["chime_on"], now, state["usage"])
+        note = state["note"][0] if state["note"] and now < state["note"][1] else None
+        request = state["requests"][0] if state["requests"] else None
+        state["taps"] = render(screen, fonts, state["sessions"], state["chime_on"], now, state["usage"],
+                               request, note)
 
     ui.run(controls, on_control, on_event, frame, fps=10, done=lambda: not state["running"])
     controls.close()

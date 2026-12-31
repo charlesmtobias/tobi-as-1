@@ -120,9 +120,56 @@ def test_status_main_reads_usage(status, monkeypatch):
     usage = {"limits": {"five_hour": {"used_percentage": 5, "resets_at": fake.now + 60}}, "updated": fake.now}
     monkeypatch.setattr(status_server, "read_usage", lambda: usage)
     seen = []
-    monkeypatch.setattr(status, "render", lambda screen, fonts, sessions, chime, now, u=None: seen.append(u))
+    monkeypatch.setattr(status, "render", lambda screen, fonts, sessions, chime, now, u=None, *rest: seen.append(u))
     run_main(monkeypatch, status, [([], [])] * 3, fake_time=fake)
     assert seen and seen[0] is usage
+
+
+def test_status_permission_card(status, screen):
+    fonts = status.make_fonts(screen.get_height())
+    request = {"id": "r1", "tool": "Bash", "project": "desk", "detail": "x" * 400, "asked": 0, "expires": 30}
+    taps = status.render(screen, fonts, {}, True, 5, None, request)
+    assert [value for _, value in taps] == ["RED", "GREEN"]
+    assert status.render(screen, fonts, {}, True, 5, None, None, "Allowed Bash") == []
+    status.render(screen, fonts, {}, True, 5, None, {"id": "r2"})            # sparse: still draws
+
+
+def test_status_answers_with_green_red_and_touch(status, monkeypatch):
+    """GREEN, RED, the keyboard, and the card's buttons answer the oldest request."""
+    fake = freeze_time(monkeypatch)
+    waiting = [{"id": "r%d" % i, "tool": "Bash", "asked": fake.now + i, "expires": fake.now + 60} for i in range(5)]
+    answers = []
+
+    def answer(rid, choice):
+        answers.append((rid, choice))
+        waiting[:] = [r for r in waiting if r["id"] != rid]
+        return rid != "r3"                                    # r3 was already answered elsewhere
+    monkeypatch.setattr(status_server, "read_permissions", lambda: list(waiting))
+    monkeypatch.setattr(status_server, "answer_permission", answer)
+    notes = []
+    real_render = status.render
+
+    def render(*args):
+        notes.append(args[7])
+        return real_render(*args)
+    monkeypatch.setattr(status, "render", render)
+    script = [([], []), (["GREEN"], []), ([], []), (["RED"], []), ([], []), ([], [key(pygame.K_SPACE)]), ([], [])]
+    run_main(monkeypatch, status, script + [([], [])] * 8, fake_time=fake)
+    assert answers == [("r0", "allow"), ("r1", "deny"), ("r2", "allow")]
+    assert "Allowed Bash" in notes and "Denied Bash" in notes
+    # Touch: tap Allow on the card, then the next one is too late.
+    from support import click, release
+    screen = pygame.display.get_surface()
+    w, h = screen.get_size()
+    deny_center = (int(w * 0.95 - w * 0.03 - w * 0.22 - w * 0.02 - w * 0.11), int(h * 0.90 - h * 0.03 - h * 0.045))
+    taps = [([], []), ([], [click(deny_center)]), ([], [release(deny_center)]), ([], [])]
+    run_main(monkeypatch, status, taps + [([], [])] * 5, fake_time=fake)
+    assert answers[3] == ("r3", "deny")
+    assert any(n and n.startswith("Too late") for n in notes)
+    run_main(monkeypatch, status, [(["GREEN"], [])] * 3, fake_time=fake)
+    assert answers[4] == ("r4", "allow")
+    run_main(monkeypatch, status, [(["GREEN"], [])] * 3, fake_time=fake)  # none left: nothing happens
+    assert len(answers) == 5
 
 
 # ---- Hello -------------------------------------------------------------------------
