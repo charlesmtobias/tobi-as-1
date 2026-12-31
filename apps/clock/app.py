@@ -24,16 +24,12 @@ import pygame
 import hardware
 import theme
 import timekeeping as tk
+import ui
 
 TABS = ["Stopwatch", "Timer", "Pomodoro", "World Clock"]
 PRESETS = [1, 5, 10, 15, 30]            # minutes, for quick timer setup
 MAX_CITIES = 5
-WHITE = theme.TEXT_ON_ACCENT
-
-KEYS = {
-    pygame.K_UP: "UP", pygame.K_DOWN: "DOWN", pygame.K_LEFT: "LEFT", pygame.K_RIGHT: "RIGHT",
-    pygame.K_SPACE: "A", pygame.K_RETURN: "A", pygame.K_BACKSPACE: "B", pygame.K_LCTRL: "B",
-}
+KEYS = ui.NAV_KEYS
 
 
 def draw_ring(surface, center, radius, width, fraction, color, track):
@@ -194,22 +190,22 @@ class ClockApp:
             self.save()
 
     def tap(self, pos):
-        for rect, (kind, value) in self.taps:
-            if not rect.collidepoint(pos):
-                continue
-            if kind == "tab":
-                self.tab, self.mode = value, "main"
-                self.save()
-            elif kind == "act":
-                self.act(value)
-            elif kind == "preset":
-                self.set_timer_minutes(value)
-            elif kind == "step":
-                self.adjust_timer(value)
-            elif kind == "pick":
-                self.pick_sel = value
-                self.act_pick("A")
+        found = ui.hit(self.taps, pos)
+        if found is None:
             return
+        kind, value = found
+        if kind == "tab":
+            self.tab, self.mode = value, "main"
+            self.save()
+        elif kind == "act":
+            self.act(value)
+        elif kind == "preset":
+            self.set_timer_minutes(value)
+        elif kind == "step":
+            self.adjust_timer(value)
+        elif kind == "pick":
+            self.pick_sel = value
+            self.act_pick("A")
 
     def update(self, controls, now):
         """Hold-to-repeat for the timer's UP / DOWN, and the alarm."""
@@ -241,8 +237,7 @@ class ClockApp:
     def button(self, cx, cy, label, fill, color, action):
         r = int(self.screen.get_height() * 0.085)
         pygame.draw.circle(self.screen, fill, (cx, cy), r)
-        image = self.fonts["btn"].render(label, True, color)
-        self.screen.blit(image, (cx - image.get_width() // 2, cy - image.get_height() // 2))
+        ui.blit_center(self.screen, self.fonts["btn"].render(label, True, color), (cx, cy))
         self.taps.append((pygame.Rect(cx - r, cy - r, 2 * r, 2 * r), ("act", action)))
 
     def hint(self, w, h, string):
@@ -262,9 +257,8 @@ class ClockApp:
             selected = i == self.tab and self.mode == "main"
             if selected:
                 theme.card(self.screen, rect, theme.CARD, radius=rect.height // 2, border=False)
-            image = self.fonts["tab"].render(name, True, theme.TEXT if selected else theme.DIM)
-            self.screen.blit(image, (rect.centerx - image.get_width() // 2,
-                                     rect.centery - image.get_height() // 2))
+            ui.blit_center(self.screen, self.fonts["tab"].render(name, True, theme.TEXT if selected else theme.DIM),
+                           rect.center)
             self.taps.append((rect, ("tab", i)))
 
     # ---- the tabs ---------------------------------------------------------------
@@ -302,7 +296,7 @@ class ClockApp:
         self.button(int(w * 0.38), cy, "Lap" if running else "Reset", theme.TRACK,
                     theme.TEXT if enabled else theme.DIM, "B")
         self.button(int(w * 0.62), cy, "Stop" if running else "Start",
-                    theme.RED if running else theme.GREEN, WHITE, "A")
+                    theme.RED if running else theme.GREEN, theme.TEXT_ON_ACCENT, "A")
         self.hint(w, h, "A start / stop   |   B lap / reset   |   LEFT / RIGHT change tab")
 
     def draw_timer(self, w, h, now):
@@ -319,8 +313,7 @@ class ClockApp:
             r, cy = int(h * 0.06), int(h * 0.33)
             for sign, cx, label in ((-1, int(w * 0.16), "-"), (1, int(w * 0.84), "+")):
                 pygame.draw.circle(self.screen, theme.TRACK, (cx, cy), r)
-                image = self.fonts["big"].render(label, True, theme.TEXT)
-                self.screen.blit(image, (cx - image.get_width() // 2, cy - image.get_height() // 2))
+                ui.blit_center(self.screen, self.fonts["big"].render(label, True, theme.TEXT), (cx, cy))
                 self.taps.append((pygame.Rect(cx - r, cy - r, 2 * r, 2 * r), ("step", sign)))
             chip_w, chip_h, gap = int(w * 0.105), int(h * 0.07), int(w * 0.015)
             x = (w - (len(PRESETS) * chip_w + (len(PRESETS) - 1) * gap)) // 2
@@ -329,17 +322,13 @@ class ClockApp:
                 selected = cd["length"] == minutes * 60
                 theme.card(self.screen, rect, theme.ACCENT if selected else theme.CARD,
                            radius=chip_h // 2, shadow_on=False)
-                image = self.fonts["small"].render("%d min" % minutes, True, WHITE if selected else theme.TEXT)
-                self.screen.blit(image, (rect.centerx - image.get_width() // 2,
-                                         rect.centery - image.get_height() // 2))
+                ui.blit_center(self.screen, self.fonts["small"].render("%d min" % minutes, True, ui.on_color(selected)),
+                               rect.center)
                 self.taps.append((rect, ("preset", minutes)))
                 x += chip_w + gap
         elif state in ("running", "paused"):
             bar = pygame.Rect(int(w * 0.22), int(h * 0.55), int(w * 0.56), int(h * 0.02))
-            pygame.draw.rect(self.screen, theme.TRACK, bar, border_radius=bar.height // 2)
-            fill = bar.copy()
-            fill.width = max(bar.height, int(bar.width * remaining / cd["length"]))
-            pygame.draw.rect(self.screen, theme.ACCENT, fill, border_radius=bar.height // 2)
+            ui.progress_bar(self.screen, bar, remaining, cd["length"], fill=theme.ACCENT, track=theme.TRACK)
             if state == "paused":
                 self.text("Paused", "mid", theme.DIM, w // 2, int(h * 0.42))
         labels = {"idle": ("Start", theme.GREEN), "running": ("Pause", theme.ORANGE),
@@ -348,7 +337,7 @@ class ClockApp:
         cy = int(h * 0.80)
         self.button(int(w * 0.38), cy, "Reset", theme.TRACK,
                     theme.TEXT if state in ("running", "paused") else theme.DIM, "B")
-        self.button(int(w * 0.62), cy, label, fill_color, WHITE, "A")
+        self.button(int(w * 0.62), cy, label, fill_color, theme.TEXT_ON_ACCENT, "A")
         self.hint(w, h, "UP / DOWN set minutes   |   A start / pause   |   B reset")
 
     def draw_pomodoro(self, w, h, now):
@@ -385,7 +374,7 @@ class ClockApp:
         labels = {"idle": ("Start", theme.GREEN), "running": ("Pause", theme.ORANGE),
                   "paused": ("Resume", theme.GREEN), "ringing": ("Next", theme.ACCENT)}
         label, fill_color = labels[state]
-        self.button(int(w * 0.70), cy, label, fill_color, WHITE, "A")
+        self.button(int(w * 0.70), cy, label, fill_color, theme.TEXT_ON_ACCENT, "A")
         self.hint(w, h, "A start / pause   |   B skip   |   UP reset the cycle")
 
     def draw_world(self, w, h):
@@ -415,8 +404,7 @@ class ClockApp:
         pill = pygame.Rect(0, 0, int(w * 0.26), int(h * 0.085))
         pill.center = (w // 2, int(h * 0.85))
         theme.card(self.screen, pill, theme.CARD, radius=pill.height // 2)
-        image = self.fonts["btn"].render("Edit cities", True, theme.ACCENT)
-        self.screen.blit(image, (pill.centerx - image.get_width() // 2, pill.centery - image.get_height() // 2))
+        ui.blit_center(self.screen, self.fonts["btn"].render("Edit cities", True, theme.ACCENT), pill.center)
         self.taps.append((pill, ("act", "A")))
         if not any_time and len(entries) > 1:
             self.message = "Time zones are not available on this system"
@@ -441,20 +429,17 @@ class ClockApp:
                 pygame.draw.rect(self.screen, theme.ACCENT, rect, width=3, border_radius=16)
             self.screen.blit(self.fonts["mid"].render(name, True, theme.TEXT),
                              (rect.x + 28, rect.centery - self.fonts["mid"].get_height() // 2))
-            tag = self.fonts["small"].render(zone, True, theme.DIM)
-            self.screen.blit(tag, (rect.right - 110 - tag.get_width(), rect.centery - tag.get_height() // 2))
+            ui.blit_right(self.screen, self.fonts["small"].render(zone, True, theme.DIM), rect, 110)
             cx, cy = rect.right - 50, rect.centery
             if zone in world:
                 pygame.draw.circle(self.screen, theme.ACCENT, (cx, cy), 19)
-                pygame.draw.lines(self.screen, WHITE, False, [(cx - 8, cy), (cx - 2, cy + 7), (cx + 9, cy - 7)], 4)
+                pygame.draw.lines(self.screen, theme.TEXT_ON_ACCENT, False, [(cx - 8, cy), (cx - 2, cy + 7), (cx + 9, cy - 7)], 4)
             else:
                 pygame.draw.circle(self.screen, theme.TRACK, (cx, cy), 19, 3)
             self.taps.append((rect, ("pick", index)))
         done = pygame.Rect(0, 0, int(w * 0.20), int(h * 0.075))
         done.center = (w // 2, int(h * 0.835))
-        pygame.draw.rect(self.screen, theme.ACCENT, done, border_radius=done.height // 2)
-        image = self.fonts["btn"].render("Done", True, WHITE)
-        self.screen.blit(image, (done.centerx - image.get_width() // 2, done.centery - image.get_height() // 2))
+        ui.pill_button(self.screen, done, "Done", self.fonts["btn"], theme.ACCENT, theme.TEXT_ON_ACCENT)
         self.taps.append((done, ("act", "B")))
         self.hint(w, h, "UP / DOWN move   |   A add or remove   |   B done")
 
@@ -464,32 +449,32 @@ def main():
     controls = hardware.Controls()
     pygame.key.set_repeat(400, 120)             # laptop: hold UP / DOWN to repeat
     app = ClockApp(screen)
-    clock = pygame.time.Clock()
     held_keys = set()
-    while not app.quit:
-        now = time.time()
-        for name in controls.get_events():
-            app.act("A" if name == "SELECT" else name)
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
+
+    def on_event(event, now):
+        if event.type == pygame.KEYUP:
+            held_keys.discard(event.key)
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
                 app.quit = True
-            elif event.type == pygame.KEYUP:
-                held_keys.discard(event.key)
-            elif event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
-                    app.quit = True
-                elif event.key in KEYS:
-                    repeated = event.key in held_keys
-                    held_keys.add(event.key)
-                    if not repeated or event.key in (pygame.K_UP, pygame.K_DOWN):
-                        app.act(KEYS[event.key])
-            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                app.tap(event.pos)
+            elif event.key in KEYS:
+                repeated = event.key in held_keys
+                held_keys.add(event.key)
+                if not repeated or event.key in (pygame.K_UP, pygame.K_DOWN):
+                    app.act(KEYS[event.key])
+        elif ui.is_tap(event):
+            app.tap(event.pos)
+
+    def frame(now):
         app.update(controls, now)
         app.draw(now)
-        pygame.display.flip()
+
+    def fps():
         stopwatch_running = app.tab == 0 and app.data["stopwatch"]["running"]
-        clock.tick(30 if stopwatch_running else 10)
+        return 30 if stopwatch_running else 10
+
+    ui.run(controls, lambda name, now: app.act(ui.select_as_a(name)), on_event, frame, fps,
+           done=lambda: app.quit)
     controls.close()
     pygame.quit()
 

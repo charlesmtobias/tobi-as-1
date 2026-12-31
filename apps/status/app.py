@@ -21,7 +21,6 @@ import math
 import os
 import struct
 import tempfile
-import time
 import wave
 
 import pygame
@@ -29,12 +28,12 @@ import pygame
 import hardware
 import status_server
 import theme
+import ui
 
-COLORS = {
+COLORS = {                      # the idle screen uses theme.IDLE_BG, which follows light / dark mode
     "working":   theme.BLUE,
     "needs_you": theme.ORANGE,
     "done":      theme.GREEN,
-    "idle":      theme.IDLE_BG,
 }
 LABELS = {
     "working": "Working",
@@ -45,8 +44,6 @@ LABELS = {
 PRIORITY = ("needs_you", "working", "done", "idle")   # most urgent first
 WHITE = (255, 255, 255)
 LIGHT = (240, 244, 255)         # secondary text on a colored screen
-DARK = theme.TEXT               # main text on the light idle screen
-DIM = theme.DIM                 # secondary text on the light idle screen
 
 
 # --------------------------------------------------------------------------
@@ -147,13 +144,12 @@ def render(screen, fonts, sessions, chime_on, now):
     state, top, others = summarize(sessions)
     w, h = screen.get_size()
     idle = state == "idle"
-    fg = DARK if idle else WHITE              # main text
-    sub = DIM if idle else LIGHT              # secondary text
-    screen.fill(COLORS[state])
+    fg = theme.TEXT if idle else WHITE        # main text
+    sub = theme.DIM if idle else LIGHT        # secondary text
+    screen.fill(theme.IDLE_BG if idle else COLORS[state])
 
     def center(text, font, y, color=None):
-        surface = font.render(text, True, color or fg)
-        screen.blit(surface, ((w - surface.get_width()) // 2, y))
+        ui.blit_hcenter(screen, font.render(text, True, color or fg), y)
 
     center(LABELS[state], fonts["huge"], int(h * 0.20))
     if top:
@@ -183,42 +179,36 @@ def main():
     screen = hardware.open_screen("Status")
     controls = hardware.Controls()
     fonts = make_fonts(screen.get_height())
-    clock = pygame.time.Clock()
     demo = bool(os.environ.get("DESK_STATUS_DEMO"))
     chimes = make_chimes()
-    chime_on = True
+    state = {"chime_on": True, "sessions": {}, "last_read": 0.0, "previous": None, "running": True}
 
-    sessions = {}
-    last_read = 0.0
-    previous = None
+    def toggle_chime():
+        state["chime_on"] = not state["chime_on"]
 
-    running = True
-    while running:
-        now = time.time()
-        for name in controls.get_events():
-            if name == "TALK":
-                chime_on = not chime_on
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                running = False
-            elif event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
-                    running = False
-                elif event.key == pygame.K_t:       # laptop stand-in for TALK
-                    chime_on = not chime_on
+    def on_control(name, now):
+        if name == "TALK":
+            toggle_chime()
 
-        if now - last_read > 0.5:
-            last_read = now
-            sessions = demo_sessions(now) if demo else status_server.read_active_sessions()
-            state = summarize(sessions)[0]
-            if previous is not None and state != previous and chime_on and state in chimes:
-                play(chimes[state])
-            previous = state
+    def on_event(event, now):
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                state["running"] = False
+            elif event.key == pygame.K_t:       # laptop stand-in for TALK
+                toggle_chime()
 
-        render(screen, fonts, sessions, chime_on, now)
-        pygame.display.flip()
-        clock.tick(10)
+    def frame(now):
+        if now - state["last_read"] > 0.5:
+            state["last_read"] = now
+            state["sessions"] = demo_sessions(now) if demo else status_server.read_active_sessions()
+            current = summarize(state["sessions"])[0]
+            previous = state["previous"]
+            if previous is not None and current != previous and state["chime_on"] and current in chimes:
+                play(chimes[current])
+            state["previous"] = current
+        render(screen, fonts, state["sessions"], state["chime_on"], now)
 
+    ui.run(controls, on_control, on_event, frame, fps=10, done=lambda: not state["running"])
     controls.close()
     pygame.quit()
 

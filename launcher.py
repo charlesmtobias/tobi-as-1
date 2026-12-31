@@ -41,6 +41,7 @@ import hardware
 import status_server
 import theme
 import timekeeping as tk
+import ui
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 APPS_DIR = os.path.join(ROOT, "apps")
@@ -421,9 +422,7 @@ class Home:
 
     def draw_alarm(self, L):
         w, h = L["w"], L["h"]
-        shade = pygame.Surface((w, h), pygame.SRCALPHA)
-        shade.fill((0, 0, 0, 95))
-        self.screen.blit(shade, (0, 0))
+        ui.shade(self.screen, 95)
         title, subtitle = tk.alarm_text(self.clock, self.alarm)
         box = pygame.Rect(0, 0, int(w * 0.52), int(h * 0.46))
         box.center = (w // 2, h // 2)
@@ -437,9 +436,8 @@ class Home:
             self.screen.blit(image, (box.centerx - image.get_width() // 2, box.y + int(h * dy)))
         button = pygame.Rect(0, 0, int(w * 0.22), int(h * 0.075))
         button.center = (box.centerx, box.bottom - int(h * 0.075))
-        pygame.draw.rect(self.screen, theme.ACCENT, button, border_radius=button.height // 2)
-        image = theme.font(int(h * 0.04), bold=True).render("Dismiss", True, theme.TEXT_ON_ACCENT)
-        self.screen.blit(image, (button.centerx - image.get_width() // 2, button.centery - image.get_height() // 2))
+        ui.pill_button(self.screen, button, "Dismiss", theme.font(int(h * 0.04), bold=True),
+                       theme.ACCENT, theme.TEXT_ON_ACCENT)
 
     def draw_bottom(self, L):
         w, h = L["w"], L["h"]
@@ -493,11 +491,11 @@ def main():
                         home.sel = move(home.sel, event.key, len(home.apps))
                     elif home.apps and event.key in (pygame.K_SPACE, pygame.K_RETURN):
                         launch = home.apps[home.sel]
-                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    for rect, index in home.taps:
-                        if rect.collidepoint(event.pos):
-                            home.sel = index
-                            launch = home.apps[index]
+                elif ui.is_tap(event):
+                    index = ui.hit(reversed(home.taps), event.pos)     # the last one drawn wins
+                    if index is not None:
+                        home.sel = index
+                        launch = home.apps[index]
 
             if launch and time.time() < home.ready_at:
                 launch = None                       # just back from an app: ignore stray presses

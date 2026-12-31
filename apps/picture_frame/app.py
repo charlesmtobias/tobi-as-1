@@ -34,6 +34,7 @@ import pygame
 import hardware
 import theme
 import timekeeping as tk
+import ui
 
 try:
     from PIL import Image, ImageEnhance, ImageFilter, ImageOps
@@ -56,10 +57,7 @@ FADE_SECONDS = 0.8
 OVERLAY_SECONDS = 5.0
 RESCAN_SECONDS = 60.0
 
-KEYS = {
-    pygame.K_LEFT: "LEFT", pygame.K_RIGHT: "RIGHT", pygame.K_UP: "UP", pygame.K_DOWN: "DOWN",
-    pygame.K_SPACE: "A", pygame.K_RETURN: "SELECT", pygame.K_BACKSPACE: "B", pygame.K_LCTRL: "B",
-}
+KEYS = {**ui.NAV_KEYS, pygame.K_RETURN: "SELECT"}
 
 
 # --------------------------------------------------------------------------
@@ -357,9 +355,9 @@ class Frame:
             self.settings_open = False
 
     def tap(self, pos, now):
-        for rect, (kind, value) in self.taps:
-            if not rect.collidepoint(pos):
-                continue
+        found = ui.hit(self.taps, pos)
+        if found is not None:
+            kind, value = found
             if kind == "row":
                 self.sel = value
                 self.act_settings("A")
@@ -443,7 +441,7 @@ class Frame:
 
     def center(self, text, size, color, y, bold=False):
         image = self.font({"big": 0.075, "mid": 0.05, "small": 0.038}[size], bold).render(text, True, color)
-        self.screen.blit(image, ((self.size[0] - image.get_width()) // 2, y))
+        ui.blit_hcenter(self.screen, image, y)
 
     def panel(self, rect, alpha=150, radius=24):
         surface = pygame.Surface(rect.size, pygame.SRCALPHA)
@@ -526,9 +524,7 @@ class Frame:
 
     def draw_settings(self):
         w, h = self.size
-        shade = pygame.Surface((w, h), pygame.SRCALPHA)
-        shade.fill((0, 0, 0, 120))
-        self.screen.blit(shade, (0, 0))
+        ui.shade(self.screen, 120)
         self.taps = []
         box = pygame.Rect(0, 0, int(w * 0.66), int(h * 0.80))
         box.center = (w // 2, h // 2)
@@ -545,12 +541,12 @@ class Frame:
             fg = theme.TEXT_ON_ACCENT if selected else theme.TEXT
             if key == "done":
                 image = self.font(0.045, bold=True).render("Done", True, theme.TEXT_ON_ACCENT if selected else theme.ACCENT)
-                self.screen.blit(image, (rect.centerx - image.get_width() // 2, rect.centery - image.get_height() // 2))
+                ui.blit_center(self.screen, image, rect.center)
             else:
                 label, value = self.row_text(key)
                 self.screen.blit(self.font(0.043).render(label, True, fg), (rect.x + 24, rect.centery - self.font(0.043).get_height() // 2))
                 v = self.font(0.043, bold=True).render(value, True, theme.TEXT_ON_ACCENT if selected else theme.ACCENT)
-                self.screen.blit(v, (rect.right - 24 - v.get_width(), rect.centery - v.get_height() // 2))
+                ui.blit_right(self.screen, v, rect, 24)
             self.taps.append((rect, ("row", i)))
         note = "%d photo%s in the pictures folder" % (len(self.photos), "" if len(self.photos) == 1 else "s")
         if self.skipped:
@@ -583,38 +579,35 @@ def main():
     os.makedirs(PICTURES_DIR, exist_ok=True)
     screen = hardware.open_screen("Picture Frame")
     controls = hardware.Controls()
-    clock = pygame.time.Clock()
     frame = Frame(screen, time.time())
-    down = None
-    try:
-        while not frame.quit:
-            now = time.time()
-            for name in controls.get_events():
-                frame.act(name, now)
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
+    down = [None]                       # where the finger went down, for swipes
+
+    def on_event(event, now):
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                if frame.settings_open:
+                    frame.settings_open = False
+                else:
                     frame.quit = True
-                elif event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_ESCAPE:
-                        if frame.settings_open:
-                            frame.settings_open = False
-                        else:
-                            frame.quit = True
-                    elif event.key in KEYS:
-                        frame.act(KEYS[event.key], now)
-                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    down = event.pos
-                elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and down:
-                    dx, dy = event.pos[0] - down[0], event.pos[1] - down[1]
-                    if abs(dx) > frame.size[0] * 0.10 and abs(dx) > abs(dy) * 1.5:
-                        frame.swipe(dx, now)
-                    elif abs(dx) < 25 and abs(dy) < 25:
-                        frame.tap(event.pos, now)
-                    down = None
-            frame.update(now)
-            frame.draw(now)
-            pygame.display.flip()
-            clock.tick(30 if frame.fading else 10)
+            elif event.key in KEYS:
+                frame.act(KEYS[event.key], now)
+        elif ui.is_tap(event):
+            down[0] = event.pos
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and down[0]:
+            dx, dy = event.pos[0] - down[0][0], event.pos[1] - down[0][1]
+            if abs(dx) > frame.size[0] * 0.10 and abs(dx) > abs(dy) * 1.5:
+                frame.swipe(dx, now)
+            elif abs(dx) < 25 and abs(dy) < 25:
+                frame.tap(event.pos, now)
+            down[0] = None
+
+    def update_and_draw(now):
+        frame.update(now)
+        frame.draw(now)
+
+    try:
+        ui.run(controls, frame.act, on_event, update_and_draw,
+               fps=lambda: 30 if frame.fading else 10, done=lambda: frame.quit)
     finally:
         frame.persist()
         controls.close()

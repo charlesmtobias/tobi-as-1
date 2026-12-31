@@ -25,6 +25,7 @@ import time
 import pygame
 
 import theme
+import ui
 
 # Each key is (label, token, width). A token that is one character types that
 # character; the all-capital tokens are actions. A token of None is empty space.
@@ -218,6 +219,5 @@ class Keyboard:
                 pygame.draw.rect(screen, fill, rect, border_radius=14)
                 if not selected and fill == theme.CARD:
                     pygame.draw.rect(screen, theme.CARD_BORDER, rect, width=1, border_radius=14)
-                image = (small_font if is_action else key_font).render(label, True, color)
-                screen.blit(image, (rect.centerx - image.get_width() // 2, rect.centery - image.get_height() // 2))
+                ui.blit_center(screen, (small_font if is_action else key_font).render(label, True, color), rect.center)
                 self.keys.append((rect, token, r, c))
