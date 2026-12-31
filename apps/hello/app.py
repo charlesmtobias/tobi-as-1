@@ -39,6 +39,11 @@ import ui
 
 MAX_RECORD_SECONDS = 10
 
+# The joystick, as a cross around SELECT: (column, row) steps from the middle.
+JOYSTICK = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0), "SELECT": (0, 0)}
+# The action buttons, left to right, with their colors (named, read from theme when drawn).
+BUTTONS = [("B", "RED"), ("A", "GREEN"), ("TALK", "YELLOW")]
+
 
 def make_chime(path):
     """Write a short rising three-note chime as a WAV file."""
@@ -73,6 +78,42 @@ def peak_level(path):
     if not samples:
         return 0.0
     return min(1.0, max(max(samples), -min(samples)) / 32767)
+
+
+def blend(color, other, amount):
+    """color moved amount (0 to 1) of the way toward other."""
+    return tuple(int(c + (o - c) * amount) for c, o in zip(color, other))
+
+
+def draw_controls(screen, controls, font, w, h):
+    """The device's controls, lit up while held: the joystick on the left, the
+    B (red), A (green), and TALK (yellow) buttons on the right."""
+    middle = (int(w * 0.19), int(h * 0.38))
+    step, radius = int(h * 0.125), int(h * 0.055)
+    for name, (dx, dy) in JOYSTICK.items():
+        held = controls.is_down(name)
+        center = (middle[0] + dx * step, middle[1] + dy * step)
+        pygame.draw.circle(screen, theme.ACCENT if held else theme.TRACK, center, radius)
+        mark = theme.TEXT_ON_ACCENT if held else theme.DIM
+        if name == "SELECT":
+            pygame.draw.circle(screen, mark, center, int(radius * 0.32))
+        else:                               # an arrow pointing out from the middle
+            size = radius * 0.5
+            tip = (center[0] + dx * size, center[1] + dy * size)
+            side = (-dy * size * 0.9, dx * size * 0.9)
+            back = (center[0] - dx * size * 0.6, center[1] - dy * size * 0.6)
+            pygame.draw.polygon(screen, mark, [tip, (back[0] + side[0], back[1] + side[1]),
+                                               (back[0] - side[0], back[1] - side[1])])
+
+    radius = int(h * 0.075)
+    for i, (name, color_name) in enumerate(BUTTONS):
+        held = controls.is_down(name)
+        color = getattr(theme, color_name)
+        center = (int(w * (0.50 + 0.16 * i)), middle[1])
+        pygame.draw.circle(screen, color if held else blend(color, theme.TRACK, 0.7), center, radius)
+        pygame.draw.circle(screen, color, center, radius, max(3, radius // 12))
+        label = font.render(name, True, theme.TEXT if held else theme.DIM)
+        screen.blit(label, (center[0] - label.get_width() // 2, center[1] + radius + int(h * 0.02)))
 
 
 class SoundTest:
@@ -235,16 +276,7 @@ def main():
             ui.pill_button(screen, record_button, "Recording..." if recording else "Hold to record", small,
                            theme.RED if recording else theme.ACCENT, theme.TEXT_ON_ACCENT)
 
-            # Held state: a filled dot for each control that is down right now.
-            step = (w - int(w * 0.10)) // len(hardware.PINS)
-            x = int(w * 0.05)
-            for name in hardware.PINS:
-                held = controls.is_down(name)
-                center = (x + step // 2, int(h * 0.34))
-                pygame.draw.circle(screen, theme.ACCENT if held else theme.TRACK, center, int(h * 0.04))
-                label = small.render(name, True, theme.TEXT if held else theme.DIM)
-                screen.blit(label, (center[0] - label.get_width() // 2, center[1] + int(h * 0.07)))
-                x += step
+            draw_controls(screen, controls, small, w, h)       # each control lights up while held
 
             text = "Recent: " + "  ".join(history) if history else "Press a button..."
             screen.blit(small.render(text, True, theme.TEXT), (int(w * 0.05), int(h * 0.58)))
