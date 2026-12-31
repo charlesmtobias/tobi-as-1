@@ -216,11 +216,11 @@ def request_card(screen, fonts, card, request, now):
     screen.blit(font.render(detail, True, theme.TEXT), (card.x + pad, card.y + int(h * 0.105)))
     bw, bh = int(w * 0.22), int(h * 0.09)
     by = card.bottom - bh - int(h * 0.03)
-    allow = pygame.Rect(card.right - pad - bw, by, bw, bh)
-    deny = pygame.Rect(allow.x - int(w * 0.02) - bw, by, bw, bh)
-    ui.pill_button(screen, deny, "RED  Deny", fonts["mid"], fill=theme.RED, color=WHITE)
-    ui.pill_button(screen, allow, "GREEN  Allow", fonts["mid"], fill=theme.GREEN, color=WHITE)
-    return [(deny, "RED"), (allow, "GREEN")]
+    deny = pygame.Rect(card.right - pad - bw, by, bw, bh)
+    allow = pygame.Rect(deny.x - int(w * 0.02) - bw, by, bw, bh)
+    ui.pill_button(screen, allow, "Allow", fonts["mid"], fill=theme.GREEN, color=WHITE)
+    ui.pill_button(screen, deny, "Deny", fonts["mid"], fill=theme.RED, color=WHITE)
+    return [(allow, "GREEN"), (deny, "RED")]
 
 
 def render(screen, fonts, sessions, chime_on, now, usage=None, request=None, note=None):

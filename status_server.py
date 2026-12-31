@@ -371,11 +371,13 @@ class Handler(BaseHTTPRequestHandler):
             return None
 
     def do_POST(self):
+        # Read the body before any reply, even a refusal: closing a connection
+        # with unread data can reset it before the sender sees the answer.
+        data = self._body()
         match = re.fullmatch(r"/permission/([0-9a-f]{1,32})/(answer|cancel)", self.path)
         if match and match.group(2) == "answer":
             if self.client_address[0] not in LOCAL_ADDRESSES:
                 return self._send(403)
-            data = self._body()
             answer = data.get("answer") if isinstance(data, dict) else None
             return self._send(200 if answer_request(match.group(1), answer) else 409)
         if not (match or self.path in ("/event", "/usage", "/permission")):
@@ -385,7 +387,6 @@ class Handler(BaseHTTPRequestHandler):
         if match:                                           # cancel
             withdraw_permissions(rid=match.group(1))
             return self._send(200)
-        data = self._body()
         if data is None:
             return self._send(400)
         if self.path == "/permission":
