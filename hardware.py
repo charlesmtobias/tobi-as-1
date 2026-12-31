@@ -91,12 +91,14 @@ def open_screen(caption="Desk"):
 # Controls
 # --------------------------------------------------------------------------
 
-# Hold these together for this long to force-quit an app and return to the
+# The home button: hold it this long to force-quit an app and return to the
 # launcher. It is handled here, on a background thread, so it works even if
 # the app's own loop has hung. Do not remove it: without it, a bad app
-# would need a power cycle to escape.
-EXIT_COMBO = ("A", "B")
-EXIT_COMBO_SECONDS = 1.5
+# would need a power cycle to escape. So that holding it never acts in the
+# app, an app sees a press of it only when it is let go of, and only if it
+# was let go of before HOME_SECONDS.
+HOME_BUTTON = "SELECT"
+HOME_SECONDS = 1.5
 
 # How often the pins are read. Presses are debounced in software.
 POLL_SECONDS = 0.01
@@ -119,8 +121,8 @@ class Controls:
 
     A button that is already held when Controls() is created is NOT reported as a
     press. It counts as down (is_down) until it is released, and only a fresh press
-    after that makes an event. Without this, holding A + B to leave an app made the
-    launcher see "A pressed" at once and reopen the app you had just left.
+    after that makes an event. Without this, holding the home button to leave an app
+    made the launcher see it pressed at once and reopen the app you had just left.
 
     Only ONE process can hold the buttons at a time. Create a single
     Controls per process. The launcher closes its own before starting an
@@ -129,8 +131,11 @@ class Controls:
     Callbacks registered with on() run on the polling thread, so keep them
     short and avoid touching the screen from inside them.
 
-    exit_combo=True (the default) makes holding A and B together for
-    EXIT_COMBO_SECONDS end the whole process. The launcher passes False.
+    exit_combo=True (the default) makes holding HOME_BUTTON (SELECT) for
+    HOME_SECONDS end the whole process. A shorter press of it is reported when
+    it is released rather than when it goes down, so an app never acts on a
+    press that turns into going home. is_down() still shows it held. The
+    launcher passes False, and gets SELECT presses at once as usual.
 
     If gpiozero is unavailable (for example while developing on a laptop),
     Controls still works but never reports presses, so apps can be tested.
@@ -181,7 +186,7 @@ class Controls:
         needed = max(1, round(bounce / POLL_SECONDS))    # samples that must agree
         stable = dict(self._down)           # what is held right now is not a new press
         changing = {name: 0 for name in self._devices}
-        combo_since = None
+        home_since = None                   # when a fresh press of the home button began
         while not self._stop.wait(POLL_SECONDS):
             for name, device in self._devices.items():
                 try:
@@ -195,16 +200,17 @@ class Controls:
                 if changing[name] >= needed:
                     stable[name] = raw
                     changing[name] = 0
-                    if raw:
+                    if self._exit_combo and name == HOME_BUTTON:
+                        if raw:                     # wait: it may be a hold to go home
+                            home_since = time.monotonic()
+                        elif home_since is not None:
+                            home_since = None       # let go in time: an ordinary press
+                            self._pressed(name)
+                    elif raw:
                         self._pressed(name)
             self._down = dict(stable)
-            if self._exit_combo and all(stable.get(n) for n in EXIT_COMBO):
-                if combo_since is None:
-                    combo_since = time.monotonic()
-                elif time.monotonic() - combo_since >= EXIT_COMBO_SECONDS:
-                    os._exit(0)
-            else:
-                combo_since = None
+            if home_since is not None and time.monotonic() - home_since >= HOME_SECONDS:
+                os._exit(0)
 
     def _pressed(self, name):
         self._q.put(name)

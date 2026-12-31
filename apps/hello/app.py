@@ -15,7 +15,8 @@ Conventions an app follows:
   * Plays and records sound through hardware.play_wav() and
     hardware.start_recording() / stop_recording().
   * Uses theme.py for the shared light look (games are free to ignore it).
-  * Holding A + B for 1.5 seconds quits it (built into Controls).
+  * Holding SELECT (the joystick's center) for 1.5 seconds quits it (built into
+    Controls). A short SELECT press reaches the app when it is let go of.
   * On a laptop (no GPIO), ESC quits, ENTER tests the speaker, and holding T
     records.
 """
@@ -285,7 +286,7 @@ def main():
             message, tone = sound.status(now)
             color = {"bad": theme.RED, "ok": theme.GREEN}.get(tone, theme.TEXT)
             screen.blit(small.render(message, True, color), (int(w * 0.05), int(h * 0.78)))
-            hint = "Hold A + B for 1.5 seconds to return to the menu"
+            hint = "Hold SELECT for 1.5 seconds to return to the menu"
             screen.blit(small.render(hint, True, theme.DIM), (int(w * 0.05), int(h * 0.88)))
 
             pygame.display.flip()

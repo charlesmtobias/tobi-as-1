@@ -67,10 +67,12 @@ Other connections, none of which are available to apps:
 4. **Create one `Controls()` per process.** Only one process can hold the
    buttons at a time. The launcher releases them while an app runs, so an app
    should create its own `Controls()` at startup and call `close()` on exit.
-5. **Do not remove the exit combo.** Holding A and B together for 1.5 seconds
-   ends the running app and returns to the launcher. It lives in `Controls`, so
-   it works even if an app's loop has frozen. An app that needs A and B held
-   together for longer than that should use something else.
+5. **Do not remove the home button.** Holding SELECT (the joystick's center)
+   for 1.5 seconds ends the running app and returns to the launcher. It lives in
+   `Controls`, so it works even if an app's loop has frozen. So that going home
+   never acts in the app, an app gets a SELECT press when it is let go of (and
+   only if that was before 1.5 seconds), not when it goes down. Do not make an
+   app that needs SELECT held. The launcher gets SELECT at once.
 6. **Let errors surface.** It is fine for an app to crash: the launcher shows the
    last line of the error and returns to the menu. Do not silently swallow
    exceptions.
@@ -124,7 +126,7 @@ import hardware
 
 def main():
     screen = hardware.open_screen("My App")   # full screen on the device
-    controls = hardware.Controls()            # hold A + B to quit, built in
+    controls = hardware.Controls()            # hold SELECT to quit, built in
     clock = pygame.time.Clock()
     while True:
         for name in controls.get_events():    # "UP", "A", "TALK", ...
@@ -402,7 +404,7 @@ The device is meant to boot straight into the launcher, with no desktop visible.
   for that finger and ignore all touches after it.
 - After returning from an app the launcher ignores presses for half a second, and
   `Controls` does not report a button that was already held when it started. Together
-  these stop holding A + B to leave an app from reopening that same app.
+  these stop holding SELECT to leave an app from reopening that same app.
 - When changing the launcher, test it with `DESK_WINDOWED=1 python3 launcher.py`
   first. A launcher that crashes at boot falls back to the desktop after a few
   tries, so a mistake will not lock anyone out.

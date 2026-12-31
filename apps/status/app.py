@@ -236,7 +236,7 @@ def render(screen, fonts, sessions, chime_on, now, usage=None):
             ui.progress_bar(screen, bar, percent, 100, fill=level_color(percent), track=theme.TRACK)
         y += int(h * 0.13)
 
-    footer = "TALK: chime %s  |  hold A + B to leave" % ("on" if chime_on else "off")
+    footer = "TALK: chime %s  |  hold SELECT to leave" % ("on" if chime_on else "off")
     if usage and usage.get("updated"):
         footer = "Usage updated %s ago  |  " % duration(now - usage["updated"]) + footer
     ui.blit_hcenter(screen, fonts["small"].render(footer, True, theme.DIM), int(h * 0.92))

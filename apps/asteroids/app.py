@@ -7,7 +7,7 @@ Controls (on the device, and on a laptop with DESK_WINDOWED=1):
   B             hyperspace (tap)           LEFT CTRL
   TALK          pause / unpause            T
   A or a tap    start / restart
-  ESC           quit (holding A + B for 1.5 s also quits, built into Controls)
+  ESC           quit (holding SELECT for 1.5 s also quits, built into Controls)
 
 Everything is drawn with pygame.draw, and sounds are generated in code.
 """

@@ -2,7 +2,7 @@
 
 These pin down the rules in CLAUDE.md: the pins are polled (no gpiozero
 callbacks), a button already held when Controls() starts is not a press, and
-holding A + B ends the process.
+holding SELECT (the home button) ends the process.
 """
 
 import sys
@@ -150,45 +150,74 @@ def test_no_gpiozero_callbacks_are_used():
         assert not re.search(r"\bButton\(", source), path
 
 
-def test_exit_combo(gpio, monkeypatch):
+def fake_exit(monkeypatch):
     exits = []
     stopped = threading.Event()
 
-    def fake_exit(code):
+    def exit_(code):
         exits.append(code)
         stopped.set()
-    monkeypatch.setattr(hardware.os, "_exit", fake_exit)
-    monkeypatch.setattr(hardware, "EXIT_COMBO_SECONDS", 0.05)
+    monkeypatch.setattr(hardware.os, "_exit", exit_)
+    return exits, stopped
+
+
+def test_holding_select_goes_home(gpio, monkeypatch):
+    exits, stopped = fake_exit(monkeypatch)
+    monkeypatch.setattr(hardware, "HOME_SECONDS", 0.1)
+    controls = make(gpio)
+    press("SELECT")
+    settle(0.05)
+    assert controls.is_down("SELECT")
+    assert stopped.wait(2.0)
+    assert exits == [0]
+    assert controls.get_events() == []              # the app never saw a SELECT press
+
+
+def test_a_short_select_is_a_press_when_let_go(gpio, monkeypatch):
+    exits, _ = fake_exit(monkeypatch)
+    controls = make(gpio)                           # the real 1.5 seconds
+    seen = []
+    controls.on("SELECT", lambda: seen.append("cb"))
+    press("SELECT")
+    settle(0.3)
+    assert controls.get_events() == [] and seen == []    # not yet: it may become a hold
+    press("SELECT", False)
+    settle()
+    assert controls.get_events() == ["SELECT"] and seen == ["cb"]
+    assert exits == []
+    assert hardware.HOME_BUTTON == "SELECT" and hardware.HOME_SECONDS == 1.5
+
+
+def test_other_buttons_and_a_plus_b_no_longer_go_home(gpio, monkeypatch):
+    exits, _ = fake_exit(monkeypatch)
+    monkeypatch.setattr(hardware, "HOME_SECONDS", 0.05)
     controls = make(gpio)
     press("A")
     press("B")
-    assert stopped.wait(2.0)
-    assert exits and exits[0] == 0
-
-
-def test_exit_combo_needs_both_held_long_enough(gpio, monkeypatch):
-    exits = []
-    monkeypatch.setattr(hardware.os, "_exit", exits.append)
-    controls = make(gpio)                    # the real 1.5 seconds
-    press("A")
-    press("B")
-    settle(0.3)
-    press("B", False)
     settle(0.3)
     assert exits == []
-    assert hardware.EXIT_COMBO == ("A", "B")
-    assert hardware.EXIT_COMBO_SECONDS == 1.5
+    assert controls.get_events() == ["A", "B"]      # and they arrive at once, as before
 
 
-def test_launcher_controls_have_no_exit_combo(gpio, monkeypatch):
-    exits = []
-    monkeypatch.setattr(hardware.os, "_exit", exits.append)
-    monkeypatch.setattr(hardware, "EXIT_COMBO_SECONDS", 0.02)
+def test_select_held_at_start_neither_presses_nor_goes_home(gpio, monkeypatch):
+    exits, _ = fake_exit(monkeypatch)
+    monkeypatch.setattr(hardware, "HOME_SECONDS", 0.05)
+    FakePin.pins = {hardware.PINS["SELECT"]: True}  # still held from leaving the last app
+    controls = make(gpio)
+    settle(0.3)
+    press("SELECT", False)
+    settle()
+    assert exits == [] and controls.get_events() == []
+
+
+def test_launcher_controls_have_no_home_button(gpio, monkeypatch):
+    exits, _ = fake_exit(monkeypatch)
+    monkeypatch.setattr(hardware, "HOME_SECONDS", 0.02)
     controls = make(gpio, exit_combo=False)
-    press("A")
-    press("B")
+    press("SELECT")
     settle(0.2)
     assert exits == []
+    assert controls.get_events() == ["SELECT"]      # the launcher gets SELECT at once
 
 
 def test_close_releases_pins_and_factory(gpio):

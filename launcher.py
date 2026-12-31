@@ -11,7 +11,7 @@ The clock at the top opens the Clock app when tapped, a running stopwatch, timer
 or pomodoro shows as a small pill, and a finished timer rings here.
 
 Controls:  the joystick moves, pressing it (SELECT) or A opens, or tap an icon.
-           Hold A + B for about 1.5 seconds inside an app to leave it.
+           Hold SELECT (the joystick's center) for about 1.5 seconds inside an app to leave it.
 Laptop:    DESK_WINDOWED=1 python3 launcher.py
            Arrow keys move, ENTER or SPACE opens, ESC quits the launcher.
 
@@ -126,7 +126,7 @@ def discover_apps():
 
 def run_app(app, tick=None):
     """Run an app to completion. Returns an error string, or None if it exited
-    cleanly (including the A + B exit combo). While it runs, tick() is called
+    cleanly (including holding SELECT to go home). While it runs, tick() is called
     about ten times a second, so the launcher can keep its own window alive."""
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
