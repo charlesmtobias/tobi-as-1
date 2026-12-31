@@ -29,7 +29,6 @@ or put a picture named icon.png in the app's folder (apps/my_game/icon.png).
 A picture replaces the drawn icon. Square, at least 300 x 300 pixels, works best.
 """
 
-import glob
 import math
 import os
 import re
@@ -41,6 +40,7 @@ import time
 import pygame
 
 import hardware
+import quickpanel
 import status_server
 import theme
 import timekeeping as tk
@@ -157,11 +157,14 @@ def apply_saved_order(apps):
     return arranged + [a for a in apps if folder_of(a) not in rank]
 
 
-def run_app(app, tick=None):
+def run_app(app, tick=None, page=None):
     """Run an app to completion. Returns an error string, or None if it exited
     cleanly (including a double-tap of HOME). While it runs, tick() is called
-    about ten times a second, so the launcher can keep its own window alive."""
+    about ten times a second, so the launcher can keep its own window alive.
+    page opens Settings on that page (DESK_SETTINGS_PAGE)."""
     env = dict(os.environ)
+    if page:
+        env["DESK_SETTINGS_PAGE"] = page
     env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
     with tempfile.TemporaryFile("w+") as errors:
         process = subprocess.Popen([sys.executable, app["path"]], cwd=app["dir"], env=env,
@@ -182,23 +185,15 @@ def run_app(app, tick=None):
 
 
 def apply_saved_brightness():
-    """Re-apply the brightness chosen in Settings; the screen resets at boot."""
-    try:
-        value = float(tk.get_setting("brightness", 0) or 0)
-    except (TypeError, ValueError):
-        return
-    if not value:
-        return
-    value = max(0.1, min(1.0, value))
-    for folder in glob.glob("/sys/class/backlight/*"):
+    """Re-apply the brightness and volume chosen in Settings or the quick panel:
+    the screen resets to full brightness at boot, and the speaker may too."""
+    for name, write in (("brightness", hardware.write_brightness), ("volume", hardware.write_volume)):
         try:
-            with open(os.path.join(folder, "max_brightness"), encoding="utf-8") as f:
-                maximum = int(f.read().strip())
-            with open(os.path.join(folder, "brightness"), "w", encoding="utf-8") as f:
-                f.write(str(int(round(value * maximum))))
-            return
-        except (OSError, ValueError):
-            continue            # no permission or not a real backlight: ignore
+            value = tk.get_setting(name, None)
+            if value is not None and not isinstance(value, bool):
+                write(float(value))
+        except (TypeError, ValueError):
+            continue
 
 
 # --------------------------------------------------------------------------
@@ -253,6 +248,7 @@ class Home:
         self._last_chime = 0.0
         self.centers = {}               # app index -> middle of its icon, from the last draw
         self.opening = None             # index of the app being started (shows a spinner)
+        self.panel = None               # the quick panel, drawn over everything (main() sets it)
         self.opening_started = 0.0
         self.ready_at = 0.0             # ignore presses until then (just back from an app)
         self.moving = False             # the selected icon is picked up, being rearranged
@@ -403,6 +399,8 @@ class Home:
             self.draw_alarm(L)
         if self.opening is not None:
             self.draw_opening(L)
+        if self.panel is not None:
+            self.panel.draw(time.time())        # the quick panel, over everything
         pygame.display.flip()
 
     def pill(self, right, y, height, dot_color, text, font):
@@ -544,6 +542,8 @@ def main():
     clock = pygame.time.Clock()
     pressed = None          # the icon a finger went down on; it opens when the finger lifts there
     touch = ui.Touch()      # a finger held on an icon picks it up
+    panel = quickpanel.QuickPanel(screen)   # swipe down from the top: volume, brightness, Wi-Fi
+    home.panel = panel
 
     try:
         while True:
@@ -557,6 +557,8 @@ def main():
                             event.type == pygame.KEYDOWN and
                             event.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_ESCAPE)):
                         home.dismiss_alarm()
+                    continue
+                if panel.event(event, time.time()):
                     continue
                 tapped = touch.event(event, time.time())
                 if home.moving:                 # rearranging: nothing opens
@@ -601,16 +603,20 @@ def main():
 
             if launch and time.time() < home.ready_at:
                 launch = None                       # just back from an app: ignore stray presses
+            page = None
+            if panel.take_request():                # the panel's Wi-Fi settings button
+                launch = next((a for a in home.apps if folder_of(a) == "settings"), None)
+                page = "network"
 
             if launch:
                 controls.close()                    # the app takes over the buttons
                 if RELEASE_SCREEN:
                     pygame.display.quit()
-                    error = run_app(launch)
+                    error = run_app(launch, page=page)
                     screen = hardware.open_screen("Desk")
-                    home.screen = screen
+                    home.screen = panel.screen = screen
                 else:
-                    error = run_app(launch, tick=home.opening_ticker(launch))
+                    error = run_app(launch, tick=home.opening_ticker(launch), page=page)
                 theme.reload()                      # Settings may have switched light / dark mode
                 controls = hardware.Controls(home=False)
                 pygame.event.clear()
@@ -626,7 +632,7 @@ def main():
                 continue
 
             home.draw()
-            clock.tick(15)
+            clock.tick(30 if panel.open else 15)
     finally:
         controls.close()
         pygame.quit()

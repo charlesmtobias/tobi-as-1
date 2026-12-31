@@ -21,12 +21,14 @@ import os
 import random
 import shutil
 import tempfile
+import time
 import wave
 from array import array
 
 import pygame
 
 import hardware
+import quickpanel
 
 TAU = math.tau
 WHITE = (255, 255, 255)
@@ -952,12 +954,16 @@ def main():
         sound = Sound()
         game = Game(screen, sound, load_high_score())
         clock = pygame.time.Clock()
+        panel = quickpanel.QuickPanel(screen)    # swipe down from the top: volume, brightness
         running = True
         while running:
             dt = min(clock.tick(TARGET_FPS) / 1000.0, MAX_DT)
+            now = time.time()
             hardware.post_pygame_events(controls)  # device presses -> KEYDOWN
             a_tap = b_tap = talk_tap = touch = False
             for event in pygame.event.get():
+                if event.type != pygame.QUIT and panel.event(event, now):
+                    continue
                 if event.type == pygame.QUIT:
                     running = False
                 elif event.type == pygame.KEYDOWN:
@@ -971,12 +977,18 @@ def main():
                         talk_tap = True
                 elif event.type == pygame.MOUSEBUTTONDOWN:
                     touch = True
+            if panel.take_request():             # Wi-Fi settings: leave for Settings
+                game.save_high_if_needed()
+                sound.close()
+                quickpanel.switch_to_settings(controls, "network")
             keys = pygame.key.get_pressed()
-            game.update(dt,
-                        held(controls, keys, "LEFT"), held(controls, keys, "RIGHT"),
-                        held(controls, keys, "UP"), held(controls, keys, "GREEN"),
-                        a_tap, b_tap, talk_tap, touch)
+            if not panel.open:                   # the game is paused under the panel
+                game.update(dt,
+                            held(controls, keys, "LEFT"), held(controls, keys, "RIGHT"),
+                            held(controls, keys, "UP"), held(controls, keys, "GREEN"),
+                            a_tap, b_tap, talk_tap, touch)
             game.draw()
+            panel.draw(now)
             pygame.display.flip()
     finally:
         if game is not None:

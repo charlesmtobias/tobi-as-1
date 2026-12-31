@@ -73,10 +73,14 @@ class Pages:
     # ---- Display ----------------------------------------------------------------
     def act_display(self, name):
         if name in ("UP", "DOWN"):
-            self.display_sel = 1 - self.display_sel
+            self.display_sel = (self.display_sel + (1 if name == "DOWN" else -1)) % 3
         elif name in ("LEFT", "RIGHT"):
+            step = 0.1 if name == "RIGHT" else -0.1
             if self.display_sel == 0:
-                self.set_brightness((self.brightness or 1.0) + (0.1 if name == "RIGHT" else -0.1))
+                self.set_brightness((self.brightness or 1.0) + step)
+            elif self.display_sel == 2:
+                if self.volume is not None:
+                    self.set_volume(self.volume + step)
             else:
                 self.toggle_dark()
         elif name == "GREEN" and self.display_sel == 1:
@@ -100,9 +104,22 @@ class Pages:
         self.brightness = round(max(device.MIN_BRIGHTNESS, min(1.0, fraction)), 2)
         tk.set_setting("brightness", self.brightness)
 
+    def set_volume(self, fraction):
+        if self.volume is None:
+            self.message = "The volume can't be changed on this device"
+            return
+        fraction = round(max(0.0, min(1.0, fraction)), 2)
+        error = device.write_volume(fraction)
+        if error:
+            self.message = error
+            return
+        self.message = ""
+        self.volume = fraction
+        tk.set_setting("volume", fraction)
+
     def draw_display(self):
         w, h = self.screen.get_size()
-        self.header("Display", "< Back")
+        self.header("Display & sound", "< Back")
         margin, top, gap = int(w * 0.04), int(h * 0.20), int(h * 0.02)
 
         # Brightness: a card with a slider
@@ -131,8 +148,29 @@ class Pages:
         ui.switch(self.screen, row.right - 30, row.centery, theme.is_dark())
         self.taps.append((row, ("display_row", 1)))
 
+        # Volume: a smaller card with a slider
+        card = pygame.Rect(margin, row.bottom + gap, w - 2 * margin, int(h * 0.20))
+        selected = self.display_sel == 2
+        theme.card(self.screen, card, theme.ACCENT if selected else theme.CARD, radius=18)
+        fg = ui.on_color(selected)
+        self.screen.blit(self.fonts["item"].render("Volume", True, fg), (card.x + 30, card.y + int(h * 0.025)))
+        if self.volume is None:
+            note = self.fonts["small"].render("Can't be changed on this device", True,
+                                              theme.TEXT_ON_ACCENT if selected else tone("bad"))
+            self.screen.blit(note, (card.right - 30 - note.get_width(), card.y + int(h * 0.035)))
+        else:
+            shown = "Off" if self.volume <= 0 else "%d%%" % round(self.volume * 100)
+            percent = self.fonts["item"].render(shown, True, fg)
+            self.screen.blit(percent, (card.right - 30 - percent.get_width(), card.y + int(h * 0.025)))
+            bar = pygame.Rect(card.x + 30, card.y + int(h * 0.12), card.width - 60, int(h * 0.045))
+            track = tuple(int(c * 0.72) for c in theme.ACCENT) if selected else theme.TRACK
+            ui.progress_bar(self.screen, bar, max(self.volume, 0.0001),
+                            fill=theme.TEXT_ON_ACCENT if selected else theme.ACCENT, track=track)
+            self.taps.append((bar.inflate(0, 40), ("vol_bar", bar)))
+        self.taps.append((card, ("display_row", 2)))
+
         if self.message:
-            self.center(self.message, "small", tone("bad"), int(h * 0.74))
+            self.center(self.message, "small", tone("bad"), int(h * 0.855))
         self.hint("UP / DOWN choose  |  LEFT / RIGHT change  |  RED goes back")
 
     # ---- Time & clock, and the time zone list -------------------------------------

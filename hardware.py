@@ -14,8 +14,10 @@ the terminal. Add --once to exit after the first press.
 Pin numbers are BCM (GPIO) numbers, not physical header positions.
 """
 
+import glob
 import os
 import queue
+import re
 import subprocess
 import threading
 import time
@@ -343,6 +345,101 @@ def stop_recording(proc):
     """Stop a recording started with start_recording()."""
     proc.terminate()
     proc.wait(timeout=2)
+
+
+# --------------------------------------------------------------------------
+# Volume and brightness. Both are 0.0 to 1.0. In test mode
+# (DESK_SETTINGS_DRY_RUN=1, also used on a laptop) they are only remembered here.
+# --------------------------------------------------------------------------
+# The speaker's volume control on the audio HAT (`amixer -c wm8960soundcard
+# scontrols` lists them). The volume is set on the card directly, whatever
+# AUDIO_CARD says; playback goes to AUDIO_CARD (or the system default).
+MIXER_CARD = "wm8960soundcard"
+MIXER_CONTROL = "Speaker"
+MIN_BRIGHTNESS = 0.1        # never a screen too dark to see and fix
+
+SIMULATE = bool(os.environ.get("DESK_SETTINGS_DRY_RUN"))
+_simulated = {"volume": 0.7, "brightness": 1.0}
+
+
+def _simulating():
+    return SIMULATE
+
+
+def read_volume():
+    """The speaker volume, 0 to 1, or None if it cannot be read."""
+    if _simulating():
+        return _simulated["volume"]
+    try:
+        out = subprocess.run(["amixer", "-M", "-c", MIXER_CARD, "sget", MIXER_CONTROL],
+                             capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    levels = [int(m) for m in re.findall(r"\[(\d+)%\]", out)]
+    return sum(levels) / len(levels) / 100.0 if levels else None
+
+
+def write_volume(fraction):
+    """Set the speaker volume (0 is silent). Returns an error message, or None."""
+    fraction = max(0.0, min(1.0, fraction))
+    if _simulating():
+        _simulated["volume"] = fraction
+        return None
+    try:
+        done = subprocess.run(["amixer", "-q", "-M", "-c", MIXER_CARD, "sset", MIXER_CONTROL,
+                               "%d%%" % round(fraction * 100)], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return "Could not change the volume (amixer is missing)"
+    if done.returncode != 0:
+        return "Could not change the volume"
+    return None
+
+
+def backlight_dir():
+    """The screen's backlight folder in /sys, or None."""
+    for folder in sorted(glob.glob("/sys/class/backlight/*")):
+        if os.path.isfile(os.path.join(folder, "brightness")) and \
+                os.path.isfile(os.path.join(folder, "max_brightness")):
+            return folder
+    return None
+
+
+def read_brightness():
+    """The screen brightness, 0 to 1, or None if it cannot be adjusted."""
+    if _simulating():
+        return _simulated["brightness"]
+    folder = backlight_dir()
+    if not folder:
+        return None
+    try:
+        with open(os.path.join(folder, "max_brightness"), encoding="utf-8") as f:
+            maximum = int(f.read().strip())
+        with open(os.path.join(folder, "brightness"), encoding="utf-8") as f:
+            current = int(f.read().strip())
+        return current / maximum if maximum else None
+    except (OSError, ValueError):
+        return None
+
+
+def write_brightness(fraction):
+    """Set the brightness (never below MIN_BRIGHTNESS). Returns an error message, or None."""
+    fraction = max(MIN_BRIGHTNESS, min(1.0, fraction))
+    if _simulating():
+        _simulated["brightness"] = fraction
+        return None
+    folder = backlight_dir()
+    if not folder:
+        return "No adjustable backlight found"
+    try:
+        with open(os.path.join(folder, "max_brightness"), encoding="utf-8") as f:
+            maximum = int(f.read().strip())
+        with open(os.path.join(folder, "brightness"), "w", encoding="utf-8") as f:
+            f.write(str(int(round(fraction * maximum))))
+    except PermissionError:
+        return "No permission to change brightness"
+    except (OSError, ValueError):
+        return "Could not change brightness"
+    return None
 
 
 # --------------------------------------------------------------------------

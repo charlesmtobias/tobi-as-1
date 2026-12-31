@@ -21,8 +21,18 @@ Every control does the same job in every app.
 | **RED** | Back, or the second action: close, cancel, delete, reset |
 | **YELLOW** | Hold to talk (Notes). Asteroids uses it to pause |
 | **Touch** | Tap to choose, swipe to page. Holding a finger still does the same as holding HOME |
+| **Swipe down from the top edge** | Volume, brightness, and Wi-Fi, from any app |
 
 A single press of HOME does nothing, so bumping it while steering is harmless.
+
+## Volume, brightness, and Wi-Fi
+
+Put a finger on the very top edge of the screen and slide it down, in any app or
+on the home screen. A panel drops down with sliders for the volume and the
+brightness, and the Wi-Fi network you're on. Drag a slider, or use UP / DOWN to
+pick a row and LEFT / RIGHT to change it; a soft tick plays at the new volume.
+Wi-Fi settings takes you to Settings > Network. RED, a swipe back up, or a tap
+below the panel closes it. A game pauses while it's open.
 
 ## The home screen
 
@@ -59,8 +69,8 @@ to five minutes.
 RIGHT go back and forward, GREEN pauses on one photo, and holding HOME opens its
 settings: how often to change, shuffle, fit or fill the screen, fade, and a clock.
 
-**Settings** has Network (Wi-Fi), Claude status setup, Display (brightness and
-dark mode), Time & clock (12 or 24 hours, time zone), System (temperature,
+**Settings** has Network (Wi-Fi), Claude status setup, Display & sound
+(brightness, dark mode, and volume), Time & clock (12 or 24 hours, time zone), System (temperature,
 memory, storage), and Power (restart or shut down).
 
 **Asteroids:** LEFT / RIGHT turn, UP thrusts, GREEN fires, RED jumps to

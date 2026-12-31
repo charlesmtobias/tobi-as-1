@@ -36,6 +36,7 @@ import wave
 import pygame
 
 import hardware
+import quickpanel
 import theme
 import ui
 
@@ -237,13 +238,17 @@ def main():
 
     last_touch = None
     sound = SoundTest()
+    panel = quickpanel.QuickPanel(screen)   # swipe down from the top: volume, brightness, Wi-Fi
 
     running = True
     try:
         while running:
             now = time.time()
-            controls.get_events()           # presses only light up the controls (see is_down)
+            for name in controls.get_events():  # presses only light up the controls (see is_down)
+                panel.act(name, now)            # ...unless the quick panel is open
             for event in pygame.event.get():
+                if event.type != pygame.QUIT and panel.event(event, now):
+                    continue                    # the panel took it
                 if event.type == pygame.QUIT:
                     running = False
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
@@ -255,6 +260,9 @@ def main():
                     elif mic_button.collidepoint(event.pos):
                         sound.test_mic(now)
             sound.update(now)
+            if panel.take_request():            # its Wi-Fi settings button
+                sound.close()
+                quickpanel.switch_to_settings(controls, "network")
 
             screen.blit(background, (0, 0))
             screen.blit(big.render("Hello World", True, theme.TEXT), (int(w * 0.05), int(h * 0.05)))
@@ -274,6 +282,7 @@ def main():
                            theme.RED if sound.state == "recording" else
                            theme.GREEN if busy else theme.ACCENT, theme.TEXT_ON_ACCENT)
 
+            panel.draw(now)                     # last, so it covers the screen when open
             pygame.display.flip()
             clock.tick(30)
     finally:

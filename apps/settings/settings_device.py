@@ -4,41 +4,28 @@ Test mode: DESK_SETTINGS_DRY_RUN=1 changes nothing on the system (brightness
 and the time zone are simulated, restart and shut down only print).
 """
 
-import glob
 import os
 import subprocess
 
+import hardware
 import timekeeping as tk
-from settings_system import read_text
 
 DRY_RUN = bool(os.environ.get("DESK_SETTINGS_DRY_RUN"))
-MIN_BRIGHTNESS = 0.1        # never allow a screen too dark to see and fix
+MIN_BRIGHTNESS = hardware.MIN_BRIGHTNESS   # never a screen too dark to see and fix
 
 _simulated_brightness = [1.0]       # used in test mode
 _simulated_zone = ["America/Chicago"]
 
 
 def backlight_dir():
-    for folder in sorted(glob.glob("/sys/class/backlight/*")):
-        if (os.path.isfile(os.path.join(folder, "brightness"))
-                and os.path.isfile(os.path.join(folder, "max_brightness"))):
-            return folder
-    return None
+    return hardware.backlight_dir()
 
 
 def read_brightness():
     """Return brightness from 0 to 1, or None if it cannot be adjusted."""
     if DRY_RUN:
         return _simulated_brightness[0]
-    folder = backlight_dir()
-    if not folder:
-        return None
-    try:
-        maximum = int(read_text(os.path.join(folder, "max_brightness")))
-        current = int(read_text(os.path.join(folder, "brightness")))
-        return current / maximum if maximum else None
-    except ValueError:
-        return None
+    return hardware.read_brightness() if hardware.backlight_dir() else None
 
 
 def write_brightness(fraction):
@@ -47,18 +34,15 @@ def write_brightness(fraction):
     if DRY_RUN:
         _simulated_brightness[0] = fraction
         return None
-    folder = backlight_dir()
-    if not folder:
-        return "No adjustable backlight found"
-    try:
-        maximum = int(read_text(os.path.join(folder, "max_brightness")))
-        with open(os.path.join(folder, "brightness"), "w", encoding="utf-8") as f:
-            f.write(str(int(round(fraction * maximum))))
-    except PermissionError:
-        return "No permission to change brightness"
-    except (OSError, ValueError):
-        return "Could not change brightness"
-    return None
+    return hardware.write_brightness(fraction) if hardware.backlight_dir() else "No adjustable backlight found"
+
+
+def read_volume():
+    return hardware.read_volume()
+
+
+def write_volume(fraction):
+    return hardware.write_volume(fraction)
 
 
 def power_command(action):

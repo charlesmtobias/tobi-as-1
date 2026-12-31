@@ -9,6 +9,8 @@ import subprocess
 import time
 
 import pygame
+
+import hardware
 import pytest
 
 import theme
@@ -116,6 +118,7 @@ def test_dark_mode_switch(app):
 
 def test_brightness_errors(app, settings, monkeypatch, tmp_path):
     patch_app(monkeypatch, "settings", "DRY_RUN", False)
+    monkeypatch.setattr(hardware, "SIMULATE", False)
     monkeypatch.setattr("glob.glob", lambda pattern: [])
     app.go("display")
     assert app.brightness is None
@@ -136,6 +139,7 @@ def test_brightness_errors(app, settings, monkeypatch, tmp_path):
 
 def test_read_brightness_bad_values(app, monkeypatch, tmp_path):
     patch_app(monkeypatch, "settings", "DRY_RUN", False)
+    monkeypatch.setattr(hardware, "SIMULATE", False)
     light = tmp_path / "bl"
     light.mkdir()
     (light / "max_brightness").write_text("0")

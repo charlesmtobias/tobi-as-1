@@ -37,7 +37,7 @@ this, so the device stays easy to use:
 | GREEN    | OK, or the main action (choose, start, open, fire) |
 | RED      | back, or the second action (cancel, close, delete, lap / reset) |
 | YELLOW   | hold to talk (voice input). An app without voice may use it for its one special action (Asteroids pauses with it) |
-| Touch    | tap to choose (it acts when the finger lifts), swipe to page; hold a finger still for 0.8 s to edit, the same as holding HOME |
+| Touch    | tap to choose (it acts when the finger lifts), swipe to page; hold a finger still for 0.8 s to edit, the same as holding HOME; swipe down from the top edge for the quick panel (volume, brightness, Wi-Fi) |
 
 The code and the on-screen hints use these names (`"GREEN"`, `"RED"`,
 `"YELLOW"`, `"HOME"`, `"EDIT"`, `"UP"`, ...). Settings opened by EDIT close with
@@ -127,6 +127,7 @@ notes/              the voice memos Notes records (not in git)
 status_server.py    background receiver for status messages (see below)
 timekeeping.py      shared clock settings, time formats, timers, alarms
 osk.py              on-screen keyboard for touch, joystick, and a real keyboard
+quickpanel.py       the swipe-down panel in every app: volume, brightness, Wi-Fi
 wifi.py             find, join, and forget Wi-Fi networks (NetworkManager)
 tools/              claude_status_hook.py and connect_computer.py run on the owner's
                     computer; the *_boot.sh, start_launcher.sh, and reset_device.sh
@@ -390,7 +391,9 @@ brightness and restart or shut down.
   Joining a network can drop an SSH session that runs over Wi-Fi.
 - Test Wi-Fi without a Pi: `DESK_SETTINGS_DRY_RUN=1` (or `DESK_WIFI_FAKE=1`) swaps in
   pretend networks; any password starting with "wrong" is rejected.
-- Not built yet: sound volume (waits for the audio board).
+- Display & sound also has the speaker volume (saved as `volume`), the same as
+  the quick panel. `DESK_SETTINGS_PAGE=<page>` opens Settings on a page (the quick
+  panel's Wi-Fi button uses `network`).
 
 ## Picture Frame
 
@@ -414,6 +417,24 @@ their own. Copy photos over with, for example,
 - An unreadable photo is skipped and remembered until the file changes.
 - Not built: albums, a way to choose a photo from a grid, uploading from a phone
   browser, or starting the frame automatically after the screen sits idle.
+
+## Quick panel (volume, brightness, Wi-Fi)
+
+A swipe down from the very top edge of the screen opens `quickpanel.py`'s panel in
+any app: volume and brightness sliders and the Wi-Fi network, with a Wi-Fi
+settings button. While it is open it takes every press and touch (a game pauses):
+UP / DOWN choose a row, LEFT / RIGHT change it (a tick plays at the new volume),
+GREEN on Wi-Fi opens Settings > Network, and RED, a swipe up, or a tap below it
+closes it. `ui.run()` builds it in, so apps using it need nothing; the launcher,
+Asteroids, and Hello add it to their own loops (see the module's docstring). The
+Wi-Fi button replaces the app's process with Settings on the Network page, so
+closing Settings returns home.
+
+Volume and brightness live in `hardware.py` (`read_volume`, `write_volume`,
+`read_brightness`, `write_brightness`, 0 to 1). Volume is the HAT's `Speaker`
+control on card `wm8960soundcard`, set with `amixer` (`MIXER_CARD`,
+`MIXER_CONTROL`). Both are saved in `state/settings.json`, and the launcher
+re-applies them each time it starts. `DESK_SETTINGS_DRY_RUN=1` only pretends.
 
 ## On-screen keyboard
 
@@ -536,12 +557,13 @@ known-good commit. `DESK_SAVE_SCREENS=<folder>` saves them all as PNGs to look a
 
 1. **Notes:** turn voice memos into text (offline, with a small model to suit the
    SD card), and sync them to the owner's main computer.
-2. Sound volume (waits for the audio board).
 
 ## Known unknowns (update this file when verified)
 
-- [ ] The audio card name. Run `aplay -l` and `arecord -l`, then set
-      `AUDIO_CARD` in `hardware.py`. Hello's Test speaker and Test mic buttons
+- [ ] The audio card for playback. `aplay -l` shows the HAT as card 1,
+      `wm8960soundcard` (the volume uses it by name), but `AUDIO_CARD` is still
+      None (the system default). If the speaker is silent, set it in `hardware.py`
+      (for example `"plughw:wm8960soundcard"`). Hello's Test speaker and Test mic buttons
       show whether playing and recording work (a failure shows in red).
 - [ ] Whether the microphones need 2-channel recording (`RECORD_CHANNELS` in
       `hardware.py`).

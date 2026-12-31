@@ -4,13 +4,15 @@ Pages:
     Network             Wi-Fi name and signal; join another Wi-Fi network (with an
                         on-screen keyboard), forget saved ones; IP address, SSH login
     Claude status setup receiver status, host, port, and password for the hook
-    Display             brightness, dark mode
+    Display & sound     brightness, dark mode, volume
     Time & clock        12 or 24-hour clock, time zone
     System              temperature, memory, disk, uptime, power health
     Power               restart and shut down
 
 Controls: UP / DOWN choose, GREEN opens or confirms, RED goes back (and leaves the
-app from the top menu). LEFT / RIGHT change brightness. Touch works too.
+app from the top menu). LEFT / RIGHT change brightness and volume. Touch works too.
+DESK_SETTINGS_PAGE=<page> opens straight on that page (the quick panel's Wi-Fi
+button uses it for "network").
 
 Test mode: DESK_SETTINGS_DRY_RUN=1 changes nothing on the system (brightness
 is simulated, restart and shut down only print what they would do).
@@ -27,6 +29,8 @@ The app is split over a few files in this folder:
 NAME = "Settings"
 ORDER = 6                       # place on the home screen
 
+import os
+
 import pygame
 
 import hardware
@@ -40,7 +44,7 @@ from settings_wifi import WifiPages
 MENU = [
     ("Network", "network"),
     ("Claude status setup", "status"),
-    ("Display", "display"),
+    ("Display & sound", "display"),
     ("Time & clock", "time"),
     ("System", "system"),
     ("Power", "power"),
@@ -75,6 +79,7 @@ class App(Pages, WifiPages):
         self.message = ""
         self.bye_text = ""
         self.brightness = device.read_brightness()
+        self.volume = device.read_volume()
         self.rows = []
         self.rows_time = 0.0
         self.taps = []                  # [(rect, (kind, value))] rebuilt each frame
@@ -88,6 +93,7 @@ class App(Pages, WifiPages):
         self.rows_time = 0.0
         if page == "display":
             self.brightness = device.read_brightness()
+            self.volume = device.read_volume()
             self.display_sel = 0
         if page == "power":
             self.power_sel = 0
@@ -147,6 +153,9 @@ class App(Pages, WifiPages):
         elif kind == "bar":
             self.display_sel = 0
             self.set_brightness((pos[0] - value.x) / value.width)
+        elif kind == "vol_bar":
+            self.display_sel = 2
+            self.set_volume((pos[0] - value.x) / value.width)
         elif kind == "display_row":
             self.display_sel = value
             if value == 1:
@@ -200,6 +209,9 @@ def main():
     screen = hardware.open_screen("Settings")
     controls = hardware.Controls()
     app = App(screen)
+    page = os.environ.get("DESK_SETTINGS_PAGE")
+    if page in [p for _, p in MENU]:
+        app.go(page)
 
     def on_event(event, now):
         if event.type == pygame.KEYDOWN and app.keyboard:
@@ -214,7 +226,8 @@ def main():
         app.draw()
 
     ui.run(controls, lambda name, now: app.act(name), on_event, frame,
-           fps=lambda: 30 if (app.keyboard or app.job) else 10, done=lambda: app.quit)
+           fps=lambda: 30 if (app.keyboard or app.job) else 10, done=lambda: app.quit,
+           on_panel_request=lambda request: app.go("network"))
     controls.close()
     pygame.quit()
 

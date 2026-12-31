@@ -130,7 +130,10 @@ def test_apply_saved_brightness(tmp_path, monkeypatch):
     light.mkdir()
     (light / "max_brightness").write_text("200\n")
     (light / "brightness").write_text("200")
-    monkeypatch.setattr(launcher.glob, "glob", lambda pattern: [str(light)])
+    import glob
+    monkeypatch.setattr(glob, "glob", lambda pattern: [str(light)])
+    monkeypatch.setattr(launcher.hardware, "SIMULATE", False)
+    monkeypatch.setattr(launcher.hardware, "write_volume", lambda value: None)
     launcher.apply_saved_brightness()                       # nothing saved: unchanged
     assert (light / "brightness").read_text() == "200"
     tk.set_setting("brightness", 0.5)
@@ -198,8 +201,8 @@ def launched(monkeypatch):
     calls = []
     errors = {}
 
-    def fake_run_app(app, tick=None):
-        calls.append(app["name"])
+    def fake_run_app(app, tick=None, page=None):
+        calls.append(app["name"] if page is None else (app["name"], page))
         if tick:
             tick()
         return errors.get(app["name"])
@@ -329,7 +332,7 @@ def test_main_reloads_theme_after_an_app(monkeypatch, launched):
     calls, errors = launched
     fake = freeze_time(monkeypatch)
 
-    def switch_mode(app, tick=None):
+    def switch_mode(app, tick=None, page=None):
         tk.set_setting("dark_mode", True)
         calls.append(app["name"])
     monkeypatch.setattr(launcher, "run_app", switch_mode)
