@@ -342,7 +342,10 @@ apps/status/app.py            the Status app: status color (a grid of tiles for 
   shows them in Claude Code as "5h 23% | week 41%". It sends only when the figures
   change, or every five minutes. The receiver keeps them in `state/usage.json`;
   apps read them with `status_server.read_usage()`. Claude Code only reports these
-  for Pro, Max, and Ultra plans, so other accounts show "No plan usage yet". An
+  for Pro, Max, and Ultra plans, so other accounts show "No plan usage yet". Only
+  the terminal runs the status line (not the desktop app), so the figures can be
+  old: past half an hour (`STALE_SECONDS`) the Claude app greys them and says
+  "as of 2 h ago". An
   owner's own status line keeps working: put its command in `~/.desk_status.json`
   as `"statusline_command"`.
 - The receiver runs at boot as the `desk-status` service (set up by

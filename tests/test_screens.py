@@ -391,6 +391,9 @@ def test_status(screen, frozen, dark):
              "updated": FIXED_EPOCH - 120}
     status.render(screen, fonts, status.demo_sessions(FIXED_EPOCH), False, FIXED_EPOCH, usage)
     check("status_usage_%s" % mode, screen)
+    usage["updated"] = FIXED_EPOCH - 7200                               # old figures: greyed
+    status.render(screen, fonts, status.demo_sessions(FIXED_EPOCH), False, FIXED_EPOCH, usage)
+    check("status_usage_stale_%s" % mode, screen)
     usage = {"limits": {"five_hour": {"used_percentage": 75, "resets_at": FIXED_EPOCH - 5}}, "updated": FIXED_EPOCH - 9000}
     status.render(screen, fonts, {}, True, FIXED_EPOCH, usage)
     check("status_usage_reset_%s" % mode, screen)

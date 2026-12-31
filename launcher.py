@@ -476,9 +476,7 @@ class Home:
                                  (x - theme.BLUR, y - theme.BLUR + 6))
                 picture = pygame.transform.smoothscale(self.icon(app, tile), (lifted, lifted))
                 self.screen.blit(picture, picture.get_rect(center=(cx, y + tile // 2 - rise)))
-            else:
-                self.screen.blit(theme.shadow(tile, tile, int(tile * 0.225), alpha=34),
-                                 (x - theme.BLUR, y - theme.BLUR + 8))
+            else:                                       # flat, no shadow
                 self.screen.blit(self.icon(app, tile), (x, y))
                 if selected:
                     self.screen.blit(self.ring(tile), (x - 10, y - 10))

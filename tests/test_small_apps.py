@@ -108,6 +108,20 @@ def test_status_limit_rows(status, monkeypatch):
     assert status.reset_text(now + 20 * 3600, now) == "resets Wed 01:13"
 
 
+def test_status_old_usage_says_how_old(status, monkeypatch):
+    fake = freeze_time(monkeypatch)
+    now = fake.now
+    monkeypatch.setattr(status.tk, "use_24h", lambda: False)
+    usage = {"limits": {"five_hour": {"used_percentage": 16, "resets_at": now + 3600}}, "updated": now - 1800}
+    assert status.usage_age(usage, now) is None                        # half an hour: still fresh
+    assert status.limit_rows(usage, now)[0][2] == "16%  \u00b7  resets 6:13 AM"
+    usage["updated"] = now - 2 * 3600 - 600
+    assert status.usage_age(usage, now) == 2 * 3600 + 600
+    assert status.limit_rows(usage, now)[0][2] == "16% as of 2 h ago  \u00b7  resets 6:13 AM"
+    assert status.short_age(45 * 60) == "45 min" and status.short_age(3 * 86400) == "3 days"
+    assert status.usage_age({"limits": {}}, now) is None
+
+
 def test_status_level_color(status):
     import theme
     deeper = tuple((o + r) // 2 for o, r in zip(theme.ORANGE, theme.RED))

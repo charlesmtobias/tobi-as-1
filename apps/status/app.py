@@ -24,7 +24,8 @@ usual prompt after the hook's wait (30 seconds by default).
 Below that is the plan usage: how much of the 5-hour and weekly limits is
 used, and when each resets. It comes from Claude Code's status line on the
 owner's computer (see tools/claude_status_hook.py), which only reports it for
-Pro, Max, and Ultra plans.
+Pro, Max, and Ultra plans, and only runs in a terminal (not the desktop app).
+Figures over half an hour old are greyed and say how old they are.
 
 Try it without any hooks:  DESK_STATUS_DEMO=1 python3 apps/status/app.py
 """
@@ -102,11 +103,34 @@ def reset_text(resets_at, now):
     return "resets %s%s" % (day, tk.format_time(when))
 
 
+STALE_SECONDS = 30 * 60     # usage older than this is greyed, with its age
+
+
+def usage_age(usage, now):
+    """Seconds since the usage figures arrived, or None if they are fresh (or absent).
+    They only come while Claude Code runs in a terminal, so they can be hours old."""
+    updated = (usage or {}).get("updated")
+    if not isinstance(updated, (int, float)) or now - updated <= STALE_SECONDS:
+        return None
+    return now - updated
+
+
+def short_age(seconds):
+    if seconds < 3600:
+        return "%d min" % (seconds // 60)
+    if seconds < 2 * 86400:
+        return "%d h" % (seconds // 3600)
+    return "%d days" % (seconds // 86400)
+
+
 def limit_rows(usage, now):
     """[(label, percent used or None, detail)] for each limit that has been reported.
-    Once a limit's reset time passes, its old figure no longer applies."""
+    Once a limit's reset time passes, its old figure no longer applies. Old figures
+    say how old they are ("23% as of 2 h ago")."""
     rows = []
     limits = (usage or {}).get("limits") or {}
+    age = usage_age(usage, now)
+    as_of = " as of %s ago" % short_age(age) if age else ""
     for name, label in LIMITS:
         window = limits.get(name)
         if not window:
@@ -115,7 +139,8 @@ def limit_rows(usage, now):
             rows.append((label, None, "reset; updates when Claude Code is next used"))
         else:
             rows.append((label, window["used_percentage"],
-                         "%d%%  \u00b7  %s" % (round(window["used_percentage"]), reset_text(window["resets_at"], now))))
+                         "%d%%%s  \u00b7  %s" % (round(window["used_percentage"]), as_of,
+                                                  reset_text(window["resets_at"], now))))
     return rows
 
 
@@ -331,16 +356,18 @@ def render(screen, fonts, sessions, chime_on, now, usage=None, request=None, not
         ui.blit_hcenter(screen, fonts["small"].render(hint, True, theme.DIM), card.y + int(h * 0.155))
     pad = int(w * 0.03)
     y = card.y + int(h * 0.03)
+    stale = usage_age(usage, now) is not None       # old figures: grey, so they don't read as live
     for label, percent, detail in rows:
         line = pygame.Rect(card.x + pad, y, card.width - 2 * pad, fonts["mid"].get_height())
-        screen.blit(fonts["mid"].render(label, True, theme.TEXT), (line.x, line.y))
-        text = fonts["small"].render(detail, True, theme.TEXT if percent is not None else theme.DIM)
+        screen.blit(fonts["mid"].render(label, True, theme.DIM if stale else theme.TEXT), (line.x, line.y))
+        text = fonts["small"].render(detail, True, theme.TEXT if percent is not None and not stale else theme.DIM)
         screen.blit(text, (line.right - text.get_width(), line.centery - text.get_height() // 2))
         bar = pygame.Rect(line.x, y + int(h * 0.075), line.width, int(h * 0.028))
         if percent is None:                     # reset: nothing known yet, so an empty track
             pygame.draw.rect(screen, theme.TRACK, bar, border_radius=bar.height // 2)
         else:
-            ui.progress_bar(screen, bar, percent, 100, fill=level_color(percent), track=theme.TRACK)
+            ui.progress_bar(screen, bar, percent, 100, fill=theme.DIM if stale else level_color(percent),
+                            track=theme.TRACK)
         y += int(h * 0.13)
 
     footer = "YELLOW: chime %s" % ("on" if chime_on else "off")
