@@ -33,13 +33,16 @@ this, so the device stays easy to use:
 | Control  | Job |
 |----------|-----|
 | Joystick | move (menus, lists, the ship in a game) |
-| HOME     | double-tap to go home. Nothing else: apps never see it |
+| HOME     | double-tap to go home. Hold (0.8 s) to edit what is on screen, if it has settings: apps get `"EDIT"`, never HOME itself |
 | GREEN    | OK, or the main action (choose, start, open, fire) |
 | RED      | back, or the second action (cancel, close, delete, lap / reset) |
-| YELLOW   | hold to talk (voice input). An app without voice may use it for its one special action (Asteroids pauses with it, Picture Frame opens its settings) |
+| YELLOW   | hold to talk (voice input). An app without voice may use it for its one special action (Asteroids pauses with it) |
+| Touch    | tap to choose (it acts when the finger lifts), swipe to page; hold a finger still for 0.8 s to edit, the same as holding HOME |
 
 The code and the on-screen hints use these names (`"GREEN"`, `"RED"`,
-`"YELLOW"`, `"HOME"`, `"UP"`, ...).
+`"YELLOW"`, `"HOME"`, `"EDIT"`, `"UP"`, ...). Settings opened by EDIT close with
+RED, the usual back button. Neither the double-tap nor the hold is explained on
+screen: they work the same everywhere, so they belong in the manual, not in hints.
 - **Cooling:** heatsink and a small fan, powered directly from the header (no
   software control).
 - **Not installed:** no keyboard, no IR, no LEDs, no sensors, no camera. Text
@@ -88,6 +91,9 @@ Other connections, none of which are available to apps:
    single press does nothing, because the center is easy to click by accident
    while steering. It lives in `Controls`, so it works even if an app's loop has
    frozen, and apps never receive HOME presses. The launcher passes `home=False`.
+   Holding HOME for 0.8 seconds (`EDIT_HOLD_SECONDS`) is reported as `"EDIT"`
+   instead, to the launcher too; that press does not count toward a double-tap.
+   An app with settings opens them on EDIT; one without ignores it.
 6. **Let errors surface.** It is fine for an app to crash: the launcher shows the
    last line of the error and returns to the menu. Do not silently swallow
    exceptions.
@@ -160,8 +166,8 @@ if __name__ == "__main__":
 
 To use pygame key events instead, call `hardware.post_pygame_events(controls)`
 once per frame before `pygame.event.get()`. UP/DOWN/LEFT/RIGHT map to the arrow
-keys, GREEN to SPACE, RED to LEFT CTRL, YELLOW to T, and HOME to the Home key
-(which only the launcher ever receives).
+keys, GREEN to SPACE, RED to LEFT CTRL, YELLOW to T, EDIT to E, and HOME to the
+Home key (which only the launcher ever receives).
 
 Voice input (push-to-talk):
 
@@ -197,8 +203,9 @@ the same in both modes. To test a mode, run with `DESK_THEME=dark` or
 
 `ui.py` has the pieces the utility apps share, so a new app need not copy them:
 `ui.run(...)` (the per-frame loop: buttons, events, draw, flip), `ui.NAV_KEYS`
-(arrows, SPACE / ENTER as GREEN, BACKSPACE / LEFT CTRL as RED), `ui.hit(taps, pos)` for
-touch, and `ui.row`, `ui.pill_button`, `ui.switch`, `ui.progress_bar`, `ui.shade`
+(arrows, SPACE / ENTER as GREEN, BACKSPACE / LEFT CTRL as RED, E as EDIT),
+`ui.Touch` (tells a tap, reported when the finger lifts, from a held finger, which
+should open the same settings as EDIT), `ui.hit(taps, pos)` for touch, and `ui.row`, `ui.pill_button`, `ui.switch`, `ui.progress_bar`, `ui.shade`
 for drawing in the theme. Hello deliberately keeps a plain loop, as the example.
 
 Games and full-screen visuals may use their own style (Asteroids is black with
@@ -337,9 +344,9 @@ export JPEGs). The folder is rescanned every minute, so photos copied in appear 
 their own. Copy photos over with, for example,
 `scp *.jpg user@host.local:desk/pictures/`.
 
-- Controls: LEFT / RIGHT previous and next, GREEN pause or resume, YELLOW settings,
-  DOWN show or hide the on-screen controls, RED hide them. Touch: swipe for previous and next, tap for the
-  controls. A paused frame is a lasting single full-screen photo: it reopens paused
+- Controls: LEFT / RIGHT previous and next, GREEN pause or resume, hold HOME for
+  the settings, DOWN show or hide the on-screen controls, RED hide them. Touch: swipe
+  for previous and next, tap for the controls, hold a finger for the settings. A paused frame is a lasting single full-screen photo: it reopens paused
   on the same picture.
 - Settings (saved as `frame` in `state/settings.json`): how often to change, shuffle
   or in order, fit the whole photo or fill the screen, fade, and a clock on the photo.
@@ -370,12 +377,15 @@ stars until Show is pressed.
 
 ## Clock app and timers
 
-`apps/clock/app.py` has five tabs: Clock, Stopwatch, Timer, Pomodoro, and World
-Clock. LEFT / RIGHT change tabs. The Clock tab is a desk clock with two designs,
-analog (with a second hand) and digital (with smaller seconds and the date); UP /
-DOWN, GREEN, or a tap switch between them, and the choice is saved as `face` in
-`state/clock.json`. The open tab is saved there by name (`"tab": "Timer"`), so
-adding a tab does not move anyone to the wrong one. GREEN is the main action (start, stop, pause, dismiss),
+`apps/clock/app.py` has four tabs: Clock, Stopwatch, Timer, and Pomodoro, and always
+opens on Clock (unless a timer is ringing, which jumps to its tab). LEFT / RIGHT
+change tabs. The Clock tab is a desk clock with four designs: analog (with a second
+hand), digital (smaller seconds, and the date), the world clocks as analog faces,
+and the world clocks as digital cards. UP / DOWN, GREEN, or a tap switch between
+them. Holding HOME (or a finger) opens its settings: the cities, 24-hour time (the
+same setting as in Settings), seconds, and the date; RED closes them. The design
+and these choices are saved in `state/clock.json` (`face`, `seconds`, `date`,
+`world`). On the other tabs GREEN is the main action (start, stop, pause, dismiss),
 RED the secondary one (lap, reset, skip). Everything also has an on-screen button.
 The pomodoro runs 25 minutes of focus, a 5 minute break, and a 15 minute break
 after every fourth focus session (`POMO_LENGTHS` in `timekeeping.py`).

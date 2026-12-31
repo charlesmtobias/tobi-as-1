@@ -108,7 +108,7 @@ class App(Pages, WifiPages):
 
     # ---- input ----------------------------------------------------------------
     def act(self, name):
-        """name is UP, DOWN, LEFT, RIGHT, A, or B."""
+        """name is UP, DOWN, LEFT, RIGHT, GREEN, RED, or EDIT (which nothing here uses yet)."""
         if self.page == "bye":
             return
         if self.keyboard:

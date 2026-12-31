@@ -169,15 +169,16 @@ def test_load_clock_defaults():
     assert clock["timer"] == tk.cd_new(tk.TIMER_DEFAULT)
     assert clock["pomodoro"] == tk.pomo_new()
     assert clock["world"] == tk.DEFAULT_WORLD
-    assert clock["tab"] == "Clock" and clock["face"] == "analog"
+    assert clock["face"] == "analog" and clock["seconds"] is True and clock["date"] is True
+    assert "tab" not in clock                               # the Clock app always opens on its clock
 
 
 def test_load_clock_round_trip():
     clock = tk.load_clock()
     tk.sw_start(clock["stopwatch"], 5)
     clock["world"] = ["Asia/Tokyo"]
-    clock["tab"] = "Pomodoro"
-    clock["face"] = "digital"
+    clock["face"] = "world_digital"
+    clock["seconds"] = False
     tk.save_clock(clock)
     assert tk.load_clock() == clock
 
@@ -190,6 +191,8 @@ def test_load_clock_replaces_damaged_parts():
         "world": ["A", "B", "C", "D", "E", "F", "G"],
         "tab": 6,
         "face": "sundial",
+        "seconds": "no",
+        "date": 0,
     }
     with open(tk.CLOCK_FILE, "w") as f:
         json.dump(data, f)
@@ -198,15 +201,8 @@ def test_load_clock_replaces_damaged_parts():
     assert clock["timer"] == tk.cd_new(tk.TIMER_DEFAULT)
     assert clock["pomodoro"] == tk.pomo_new()
     assert clock["world"] == ["A", "B", "C", "D", "E"]
-    assert clock["tab"] == "Pomodoro"                       # old tab numbers become names
-    assert clock["face"] == "analog"
-    for number, name in enumerate(["Stopwatch", "Timer", "Pomodoro", "World Clock"]):
-        with open(tk.CLOCK_FILE, "w") as f:
-            json.dump({"tab": number}, f)
-        assert tk.load_clock()["tab"] == name
-    with open(tk.CLOCK_FILE, "w") as f:
-        json.dump({"tab": True}, f)
-    assert tk.load_clock()["tab"] == "Clock"
+    assert "tab" not in clock                               # saved by older versions; no longer used
+    assert clock["face"] == "analog" and clock["seconds"] is True and clock["date"] is True
 
 
 def test_load_clock_rejects_bad_world_and_bool_numbers():
@@ -215,7 +211,6 @@ def test_load_clock_rejects_bad_world_and_bool_numbers():
                    "timer": {"length": True, "left": 1, "end": None}}, f)
     clock = tk.load_clock()
     assert clock["world"] == tk.DEFAULT_WORLD
-    assert clock["tab"] == "1"                              # a name; the Clock app ignores ones it does not know
     assert clock["timer"] == tk.cd_new(tk.TIMER_DEFAULT)
 
 

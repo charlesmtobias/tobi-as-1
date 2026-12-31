@@ -38,7 +38,7 @@ PINS = {
     "DOWN":   6,   # physical pin 31, joystick down
     "LEFT":   13,  # physical pin 33, joystick left
     "RIGHT":  23,  # physical pin 16, joystick right (was GPIO26, now damaged)
-    "HOME":   24,  # physical pin 18, joystick center press: double-tap to go home
+    "HOME":   24,  # physical pin 18, joystick center press: double-tap to go home, hold to edit
     "GREEN":  16,  # physical pin 36, green button: OK / the main action
     "RED":    12,  # physical pin 32, red button: back / the second action (swapped with YELLOW for cable length)
     "YELLOW": 22,  # physical pin 15, yellow button (center): hold to talk / an app's special action
@@ -100,6 +100,13 @@ def open_screen(caption="Desk"):
 HOME_BUTTON = "HOME"
 HOME_DOUBLE_TAP_SECONDS = 0.4
 
+# Holding the home button for EDIT_HOLD_SECONDS reports "EDIT": open the settings
+# for what is on screen, if it has any (RED closes them). It is reported while
+# the button is still held, and that press does not count toward a double-tap.
+# Holding a finger on the touchscreen does the same (see ui.Touch).
+EDIT = "EDIT"
+EDIT_HOLD_SECONDS = 0.8
+
 # How often the pins are read. Presses are debounced in software.
 POLL_SECONDS = 0.01
 
@@ -134,6 +141,7 @@ class Controls:
     home=True (the default) makes a double-tap of HOME end the whole process.
     HOME presses are then never reported as events (is_down() still shows it
     held). The launcher passes False and gets HOME presses like any other.
+    Either way, holding HOME for EDIT_HOLD_SECONDS reports "EDIT".
 
     If gpiozero is unavailable (for example while developing on a laptop),
     Controls still works but never reports presses, so apps can be tested.
@@ -185,7 +193,12 @@ class Controls:
         stable = dict(self._down)           # what is held right now is not a new press
         changing = {name: 0 for name in self._devices}
         last_home = None                    # when the home button was last pressed
+        home_since = None                   # when the current HOME hold began, until it reports EDIT
         while not self._stop.wait(POLL_SECONDS):
+            if home_since is not None and stable.get(HOME_BUTTON):
+                if time.monotonic() - home_since >= EDIT_HOLD_SECONDS:
+                    home_since = last_home = None       # a hold is not half of a double-tap
+                    self._pressed(EDIT)
             for name, device in self._devices.items():
                 try:
                     raw = bool(device.is_active)
@@ -198,6 +211,8 @@ class Controls:
                 if changing[name] >= needed:
                     stable[name] = raw
                     changing[name] = 0
+                    if name == HOME_BUTTON:
+                        home_since = time.monotonic() if raw else None
                     if self._home and name == HOME_BUTTON:
                         if raw:
                             now = time.monotonic()
@@ -267,6 +282,7 @@ PYGAME_KEYMAP = {
     "GREEN": "K_SPACE",
     "RED": "K_LCTRL",
     "YELLOW": "K_t",
+    "EDIT": "K_e",
 }
 
 

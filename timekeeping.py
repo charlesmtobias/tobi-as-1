@@ -247,8 +247,7 @@ def _valid_pomo(p):
             and _valid_cd(p.get("cd")))
 
 
-CLOCK_FACES = ("analog", "digital")                      # the Clock tab's designs
-OLD_CLOCK_TABS = ["Stopwatch", "Timer", "Pomodoro", "World Clock"]   # the tab numbers saved by older versions
+CLOCK_FACES = ("analog", "digital", "world_analog", "world_digital")    # the Clock tab's designs
 
 
 def load_clock():
@@ -259,17 +258,16 @@ def load_clock():
         "timer": data["timer"] if _valid_cd(data.get("timer")) else cd_new(TIMER_DEFAULT),
         "pomodoro": data["pomodoro"] if _valid_pomo(data.get("pomodoro")) else pomo_new(),
         "world": list(DEFAULT_WORLD),
-        "tab": "Clock",
         "face": "analog",
+        "seconds": True,                # show the second hand / the seconds
+        "date": True,                   # show the date under the digital clock
     }
     world = data.get("world")
     if isinstance(world, list) and all(isinstance(z, str) for z in world):
         clock["world"] = world[:5]
-    tab = data.get("tab")
-    if isinstance(tab, str):
-        clock["tab"] = tab
-    elif isinstance(tab, int) and not isinstance(tab, bool):     # saved before tabs had names
-        clock["tab"] = OLD_CLOCK_TABS[tab % len(OLD_CLOCK_TABS)]
+    for key in ("seconds", "date"):
+        if isinstance(data.get(key), bool):
+            clock[key] = data[key]
     if data.get("face") in CLOCK_FACES:
         clock["face"] = data["face"]
     return clock

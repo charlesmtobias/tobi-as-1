@@ -35,7 +35,7 @@ ARROWS = {pygame.K_UP: "UP", pygame.K_DOWN: "DOWN", pygame.K_LEFT: "LEFT", pygam
 
 # The usual mapping: arrows, SPACE or ENTER for GREEN, BACKSPACE or LEFT CTRL for RED.
 NAV_KEYS = {**ARROWS, pygame.K_SPACE: "GREEN", pygame.K_RETURN: "GREEN",
-            pygame.K_BACKSPACE: "RED", pygame.K_LCTRL: "RED"}
+            pygame.K_BACKSPACE: "RED", pygame.K_LCTRL: "RED", pygame.K_e: "EDIT"}
 
 
 # --------------------------------------------------------------------------
@@ -69,6 +69,50 @@ def run(controls, on_control, on_event, frame, fps, done=lambda: False):
 def is_tap(event):
     """A left click or a finger touching the screen."""
     return event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
+
+
+HOLD_SECONDS = 0.8          # the same as holding HOME (hardware.EDIT_HOLD_SECONDS)
+HOLD_SLOP = 30              # pixels a held finger may drift and still count as held
+
+
+class Touch:
+    """Tells a tap from a hold. A finger that lifts before HOLD_SECONDS is a tap,
+    reported when it lifts, at the place it went down. A finger held still for
+    HOLD_SECONDS is a hold ("EDIT", like holding HOME), reported while it is still
+    down; its lift is then ignored. A finger that slides is neither (a swipe).
+
+        touch = ui.Touch()
+        # for each pygame event:  pos = touch.event(event, now)   -> a tap's position, or None
+        # once per frame:         if touch.held(now): app.act("EDIT")
+    """
+
+    def __init__(self, seconds=HOLD_SECONDS):
+        self.seconds = seconds
+        self.down = None            # (pos, time) while a finger is down
+        self.fired = False
+
+    def event(self, event, now):
+        if is_tap(event):
+            self.down, self.fired = (event.pos, now), False
+        elif event.type == pygame.MOUSEMOTION and self.down:
+            (x, y), _ = self.down
+            if not self.fired and (abs(event.pos[0] - x) > HOLD_SLOP or abs(event.pos[1] - y) > HOLD_SLOP):
+                self.down = None                        # sliding: neither a tap nor a hold
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            down, fired = self.down, self.fired
+            self.down, self.fired = None, False
+            if down and not fired:
+                pos = down[0]
+                if abs(event.pos[0] - pos[0]) <= HOLD_SLOP and abs(event.pos[1] - pos[1]) <= HOLD_SLOP:
+                    return pos
+        return None
+
+    def held(self, now):
+        """True once, when the finger has been held for HOLD_SECONDS."""
+        if self.down and not self.fired and now - self.down[1] >= self.seconds:
+            self.fired = True
+            return True
+        return False
 
 
 # --------------------------------------------------------------------------

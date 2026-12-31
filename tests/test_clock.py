@@ -2,7 +2,7 @@ import pygame
 import pytest
 
 import timekeeping as tk
-from support import ScriptedControls, app_attr, freeze_time, key, keyup, load_app, recorder, run_main
+from support import ScriptedControls, app_attr, click, freeze_time, key, keyup, load_app, recorder, release, run_main
 
 
 @pytest.fixture
@@ -33,49 +33,85 @@ def taps_of(app, kind, now):
     return [(rect, value) for rect, (k, value) in app.taps if k == kind]
 
 
-def test_tabs_wrap_and_are_saved_by_name(app, clock_mod):
-    assert clock_mod.TABS[0] == "Clock" and app.tab == clock_mod.CLOCK
+def test_tabs_wrap_and_it_always_opens_on_the_clock(app, clock_mod, screen):
+    assert clock_mod.TABS == ["Clock", "Stopwatch", "Timer", "Pomodoro"] and app.tab == clock_mod.CLOCK
     app.act("LEFT")
-    assert app.tab == clock_mod.WORLD and saved()["tab"] == "World Clock"
+    assert app.tab == clock_mod.POMODORO
     app.act("RIGHT")
     app.act("RIGHT")
-    assert app.tab == clock_mod.STOPWATCH and saved()["tab"] == "Stopwatch"
-
-
-def test_tab_restored_from_saved_state(clock_mod, screen, fake):
-    data = tk.load_clock()
-    data["tab"] = "Pomodoro"
-    tk.save_clock(data)
-    assert clock_mod.ClockApp(screen).tab == clock_mod.POMODORO
-    data["tab"] = "Gone"                                     # a tab that no longer exists
-    tk.save_clock(data)
+    assert app.tab == clock_mod.STOPWATCH
+    assert "tab" not in saved()
     assert clock_mod.ClockApp(screen).tab == clock_mod.CLOCK
 
 
 def test_clock_designs(app, clock_mod, fake):
+    assert clock_mod.FACES == ("analog", "digital", "world_analog", "world_digital")
     assert app.data["face"] == "analog"
-    app.act("DOWN")
-    assert saved()["face"] == "digital"
-    app.act("DOWN")                                          # wraps round
-    assert saved()["face"] == "analog"
+    seen = []
+    for _ in range(4):
+        app.act("DOWN")
+        seen.append(saved()["face"])
+    assert seen == ["digital", "world_analog", "world_digital", "analog"]       # wraps round
     app.act("UP")
-    assert saved()["face"] == "digital"
+    assert saved()["face"] == "world_digital"
     app.act("GREEN")
     assert saved()["face"] == "analog"
     app.act("RED")                                           # nothing to do here
-    assert saved()["face"] == "analog" and app.tab == clock_mod.CLOCK
-    taps = taps_of(app, "face", fake.now)
-    assert taps[0][1] == "digital"                           # tapping the clock shows the next design
-    app.tap(taps[0][0].center)
+    assert saved()["face"] == "analog" and app.tab == clock_mod.CLOCK and app.mode == "main"
+    area = [(r, v) for r, v in taps_of(app, "face", fake.now) if r.height > 100][0]
+    assert area[1] == "digital"                              # tapping the clock shows the next design
+    app.tap(area[0].center)
     assert saved()["face"] == "digital"
-    dot = [r for r, v in taps_of(app, "face", fake.now)[1:] if v == "analog"][0]
+    dot = [r for r, v in taps_of(app, "face", fake.now) if v == "world_digital" and r.height < 100][0]
     app.tap(dot.center)
-    assert saved()["face"] == "analog"
-    for face in clock_mod.FACES:                             # both designs draw, in 12 and 24-hour time
+    assert saved()["face"] == "world_digital"
+    for face in clock_mod.FACES:                             # every design draws, with and without options
         for h24 in (False, True):
             app.data["face"] = face
+            app.data["seconds"] = app.data["date"] = not h24
             tk.set_setting("clock_24h", h24)
             app.draw(fake.now)
+    app.data["world"] = ["Asia/Tokyo"]                      # a short list, and none at all
+    app.draw(fake.now)
+    app.data["world"] = []
+    app.draw(fake.now)
+
+
+def test_clock_settings(app, clock_mod, fake):
+    app.act("EDIT")
+    assert app.mode == "edit" and app.edit_sel == 0
+    app.act("EDIT")                                          # holding again does nothing
+    assert app.mode == "edit"
+    app.act("DOWN")
+    app.act("GREEN")                                         # 24-hour time, shared with Settings
+    assert tk.use_24h()
+    app.act("GREEN")
+    assert not tk.use_24h()
+    app.act("DOWN")
+    app.act("GREEN")
+    assert saved()["seconds"] is False
+    app.act("DOWN")
+    app.act("GREEN")
+    assert saved()["date"] is False
+    app.act("DOWN")                                          # wraps to Cities
+    assert app.edit_sel == 0
+    app.act("UP")
+    assert app.edit_sel == 3
+    app.act("LEFT")                                          # does not change tabs from here
+    assert app.tab == clock_mod.CLOCK and app.mode == "edit"
+    rows = taps_of(app, "edit", fake.now)
+    app.tap(rows[2][0].center)                               # tapping a row changes it
+    assert saved()["seconds"] is True
+    app.act("RED")                                           # RED closes, as back does everywhere
+    assert app.mode == "main"
+    app.act("EDIT")
+    done = [r for r, v in taps_of(app, "act", fake.now) if v == "RED"][0]
+    app.tap(done.center)                                     # and so does Done
+    assert app.mode == "main"
+    for tab in (clock_mod.STOPWATCH, clock_mod.TIMER, clock_mod.POMODORO):
+        app.tab = tab                                        # the other tabs have no settings
+        app.act("EDIT")
+        assert app.mode == "main"
 
 
 def test_stopwatch(app, fake):
@@ -169,9 +205,8 @@ def test_pomodoro(app, fake):
 
 
 def test_world_clock_picker(app):
-    app.tab = 4
-    app.act("UP")                                            # nothing on this tab
-    app.act("GREEN")
+    app.act("EDIT")
+    app.act("GREEN")                                         # Cities
     assert app.mode == "pick" and app.pick_sel == 0
     app.act("GREEN")                                             # Eastern Time is in the default list
     assert "America/New_York" not in saved()["world"]
@@ -184,6 +219,8 @@ def test_world_clock_picker(app):
     app.act("GREEN")
     assert app.message == "Up to 5 cities"
     assert len(saved()["world"]) == 5
+    app.act("RED")
+    assert app.mode == "edit"                                 # back to the settings
     app.act("RED")
     assert app.mode == "main"
 
@@ -201,8 +238,9 @@ def test_taps(app, fake):
     rect = [r for r, v in taps_of(app, "act", fake.now) if v == "GREEN"][0]
     app.tap(rect.center)
     assert tk.cd_state(saved()["timer"], fake.now) == "running"
-    app.tab = 4
-    rect = [r for r, v in taps_of(app, "act", fake.now) if v == "GREEN"][0]
+    app.tab = 0
+    app.act("EDIT")
+    rect = taps_of(app, "edit", fake.now)[0][0]
     app.tap(rect.center)
     assert app.mode == "pick"
     rect, index = taps_of(app, "pick", fake.now)[1]
@@ -215,9 +253,13 @@ def test_taps(app, fake):
 
 
 def test_draw_every_tab_and_state(app, fake):
-    for tab in range(5):
+    for tab in range(4):
         app.tab = tab
         app.draw(fake.now)
+    for mode in ("edit", "pick"):
+        app.mode = mode
+        app.draw(fake.now)
+    app.mode = "main"
     app.tab = 2
     app.act("GREEN")
     app.draw(fake.now)
@@ -249,3 +291,24 @@ def test_main_loop_frame_rate(clock_mod, monkeypatch):
     script = [(["RIGHT"], []), (["GREEN"], []), ([], []), (["RIGHT"], []), ([], [])]
     made, clock = run_main(monkeypatch, clock_mod, script, fake_time=fake)
     assert clock.ticks[:5] == [10, 30, 30, 10, 10]           # fast only while the stopwatch runs
+
+
+def test_main_loop_touch(clock_mod, monkeypatch):
+    """A tap acts when the finger lifts; a finger held still opens the settings
+    (and its lift does nothing); a finger that slides does neither."""
+    taps = recorder(monkeypatch, clock_mod.ClockApp, "tap")
+    acts = recorder(monkeypatch, clock_mod.ClockApp, "act")
+    script = [
+        ([], [click((400, 300))]),
+        ([], [release((404, 302))]),                              # a tap
+        ([], [click((400, 300)), pygame.event.Event(pygame.MOUSEMOTION, pos=(480, 300), rel=(80, 0), buttons=(1, 0, 0))]),
+        ([], [release((480, 300))]),                              # slid away: nothing
+        ([], [click((400, 300))]),
+    ] + [([], [])] * 9 + [
+        ([], [release((400, 300))]),                              # held: settings, and no tap
+        ([], [key(pygame.K_ESCAPE)]),
+    ]
+    fake = freeze_time(monkeypatch)
+    run_main(monkeypatch, clock_mod, script, fake_time=fake)
+    assert taps == [(400, 300)]
+    assert acts == ["EDIT"]

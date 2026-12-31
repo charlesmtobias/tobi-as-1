@@ -1,12 +1,14 @@
-"""Clock: a desk clock, stopwatch, timer, pomodoro, and world clock.
+"""Clock: a desk clock (with world clocks), stopwatch, timer, and pomodoro.
 
-LEFT / RIGHT switch tabs. On each tab:
-    Clock       UP / DOWN or GREEN change the design (analog or digital), or tap it
+It always opens on the Clock tab. LEFT / RIGHT switch tabs. On each tab:
+    Clock       UP / DOWN or GREEN change the design, or tap it: analog, digital,
+                world clocks as analog faces, world clocks as digital cards.
+                Hold HOME (or a finger on the screen) for its settings: the
+                cities, 24-hour time, seconds, and the date. RED closes them.
     Stopwatch   GREEN start / stop    RED lap (while running) or reset
     Timer       GREEN start / pause   RED reset    UP / DOWN set the minutes
     Pomodoro    GREEN start / pause   RED skip to the next phase
                 UP reset the whole cycle (when paused)
-    World Clock GREEN edit the list of cities
 Everything has an on-screen button too, so touch works for all of it.
 
 The stopwatch, timer, and pomodoro keep running when you leave this app (their
@@ -28,9 +30,11 @@ import theme
 import timekeeping as tk
 import ui
 
-TABS = ["Clock", "Stopwatch", "Timer", "Pomodoro", "World Clock"]
-CLOCK, STOPWATCH, TIMER, POMODORO, WORLD = range(len(TABS))
+TABS = ["Clock", "Stopwatch", "Timer", "Pomodoro"]
+CLOCK, STOPWATCH, TIMER, POMODORO = range(len(TABS))
 FACES = tk.CLOCK_FACES
+# The Clock tab's settings (hold HOME): (key, label).
+EDIT_ROWS = [("cities", "Cities"), ("h24", "24-hour time"), ("seconds", "Seconds"), ("date", "Date")]
 PRESETS = [1, 5, 10, 15, 30]            # minutes, for quick timer setup
 MAX_CITIES = 5
 KEYS = ui.NAV_KEYS
@@ -72,9 +76,10 @@ class ClockApp:
             "btn": theme.font(int(h * 0.036), bold=True),
         }
         self.data = tk.load_clock()
-        self.tab = TABS.index(self.data["tab"]) if self.data["tab"] in TABS else CLOCK
-        self.mode = "main"              # or "pick" while choosing world clock cities
+        self.tab = CLOCK                # always opens on the clock
+        self.mode = "main"              # or "edit" (the Clock tab's settings), or "pick" (choosing cities)
         self.pick_sel = 0
+        self.edit_sel = 0
         self.message = ""
         self.taps = []                  # [(rect, (kind, value))] rebuilt every frame
         self.quit = False
@@ -85,16 +90,21 @@ class ClockApp:
         self.local_zone = tk.current_timezone()
 
     def save(self):
-        self.data["tab"] = TABS[self.tab]
         tk.save_clock(self.data)
 
     # ---- actions ------------------------------------------------------------
     def act(self, name):
-        """name is UP, DOWN, LEFT, RIGHT, GREEN, or RED."""
+        """name is UP, DOWN, LEFT, RIGHT, GREEN, RED, or EDIT."""
         now = time.time()
         self.message = ""
         if self.mode == "pick":
             return self.act_pick(name)
+        if self.mode == "edit":
+            return self.act_edit(name)
+        if name == "EDIT":
+            if self.tab == CLOCK:
+                self.mode, self.edit_sel = "edit", 0
+            return
         ring = tk.ringing(self.data, now)
         if ring and name in ("GREEN", "RED"):             # silence the alarm first
             tk.dismiss(self.data, ring[0])
@@ -114,8 +124,6 @@ class ClockApp:
             self.act_timer(name, now)
         elif self.tab == POMODORO:
             self.act_pomodoro(name, now)
-        elif name == "GREEN":
-            self.mode, self.pick_sel = "pick", 0
 
     def act_clock(self, name):
         """UP / DOWN (or GREEN) change the design."""
@@ -123,6 +131,24 @@ class ClockApp:
         if step:
             self.data["face"] = FACES[(FACES.index(self.data["face"]) + step) % len(FACES)]
             self.save()
+
+    def act_edit(self, name):
+        """The Clock tab's settings: UP / DOWN choose, GREEN changes, RED closes."""
+        if name == "UP":
+            self.edit_sel = (self.edit_sel - 1) % len(EDIT_ROWS)
+        elif name == "DOWN":
+            self.edit_sel = (self.edit_sel + 1) % len(EDIT_ROWS)
+        elif name == "RED":
+            self.mode = "main"
+        elif name == "GREEN":
+            key = EDIT_ROWS[self.edit_sel][0]
+            if key == "cities":
+                self.mode, self.pick_sel = "pick", 0
+            elif key == "h24":
+                tk.set_setting("clock_24h", not tk.use_24h())
+            else:
+                self.data[key] = not self.data[key]
+                self.save()
 
     def act_stopwatch(self, name, now):
         sw = self.data["stopwatch"]
@@ -192,7 +218,7 @@ class ClockApp:
         elif name == "DOWN":
             self.pick_sel = (self.pick_sel + 1) % len(zones)
         elif name == "RED":
-            self.mode = "main"
+            self.mode = "edit"                  # back to the settings it came from
         elif name == "GREEN":
             zone = zones[self.pick_sel][1]
             world = self.data["world"]
@@ -225,6 +251,9 @@ class ClockApp:
         elif kind == "pick":
             self.pick_sel = value
             self.act_pick("GREEN")
+        elif kind == "edit":
+            self.edit_sel = value
+            self.act_edit("GREEN")
 
     def update(self, controls, now):
         """Hold-to-repeat for the timer's UP / DOWN, and the alarm."""
@@ -288,6 +317,8 @@ class ClockApp:
         self.draw_tabs(w, h)
         if self.mode == "pick":
             self.draw_pick(w, h)
+        elif self.mode == "edit":
+            self.draw_edit(w, h)
         elif self.tab == CLOCK:
             self.draw_clock(w, h)
         elif self.tab == STOPWATCH:
@@ -296,8 +327,6 @@ class ClockApp:
             self.draw_timer(w, h, now)
         elif self.tab == POMODORO:
             self.draw_pomodoro(w, h, now)
-        else:
-            self.draw_world(w, h)
 
     def draw_clock(self, w, h):
         """The desk clock, in the chosen design. Tapping it shows the next one;
@@ -307,16 +336,21 @@ class ClockApp:
         area = pygame.Rect(0, int(h * 0.15), w, int(h * 0.70))
         if face == "analog":
             self.draw_analog(dt, (w // 2, area.centery), int(h * 0.32))
-        else:
+        elif face == "digital":
             self.draw_digital(dt, w, area)
+        elif face == "world_analog":
+            self.draw_world_analog(w, h, area)
+        else:
+            self.draw_world_digital(w, h)
         self.taps.append((area, ("face", FACES[(FACES.index(face) + 1) % len(FACES)])))
         gap, r = int(h * 0.04), int(h * 0.010)
         x0 = w // 2 - gap * (len(FACES) - 1) // 2
         for i, name in enumerate(FACES):
             center = (x0 + i * gap, int(h * 0.885))
             pygame.draw.circle(self.screen, theme.ACCENT if name == face else theme.DIM, center, r)
-            self.taps.append((pygame.Rect(center[0] - gap // 2, center[1] - gap // 2, gap, gap), ("face", name)))
-        self.hint(w, h, "UP / DOWN change design   |   LEFT / RIGHT change tab")
+            self.taps.insert(0, (pygame.Rect(center[0] - gap // 2, center[1] - gap // 2, gap, gap), ("face", name)))
+        if self.message:
+            self.hint(w, h, "")
 
     def draw_analog(self, dt, center, radius):
         """A round clock with a second hand. Drawn at twice the size and shrunk,
@@ -347,9 +381,12 @@ class ClockApp:
         minutes = dt.minute + dt.second / 60
         hand((dt.hour % 12 + minutes / 60) * 30, 0.50, int(R * 0.055), theme.TEXT)
         hand(minutes * 6, 0.74, int(R * 0.040), theme.TEXT)
-        hand(dt.second * 6, 0.82, max(2, int(R * 0.014)), theme.ORANGE, tail=0.16)
-        pygame.draw.circle(big, theme.ORANGE, (c, c), int(R * 0.035))
-        pygame.draw.circle(big, theme.CARD, (c, c), int(R * 0.014))
+        if self.data["seconds"]:
+            hand(dt.second * 6, 0.82, max(2, int(R * 0.014)), theme.ORANGE, tail=0.16)
+            pygame.draw.circle(big, theme.ORANGE, (c, c), int(R * 0.035))
+            pygame.draw.circle(big, theme.CARD, (c, c), int(R * 0.014))
+        else:
+            pygame.draw.circle(big, theme.TEXT, (c, c), int(R * 0.035))
         small = pygame.transform.smoothscale(big, (S // 2, S // 2))
         self.screen.blit(small, (center[0] - S // 4, center[1] - S // 4))
 
@@ -360,8 +397,10 @@ class ClockApp:
         h24 = tk.use_24h()
         main = ("%02d:%02d" if h24 else "%d:%02d") % (dt.hour if h24 else dt.hour % 12 or 12, dt.minute)
         big, small, tiny = self.fonts["digits"], self.fonts["seconds"], self.fonts["ampm"]
-        images = [big.render(main, True, theme.TEXT), small.render(":%02d" % dt.second, True, theme.DIM)]
-        fonts = [big, small]
+        images, fonts = [big.render(main, True, theme.TEXT)], [big]
+        if self.data["seconds"]:
+            images.append(small.render(":%02d" % dt.second, True, theme.DIM))
+            fonts.append(small)
         if not h24:
             images.append(tiny.render("AM" if dt.hour < 12 else "PM", True, theme.DIM))
             fonts.append(tiny)
@@ -369,14 +408,99 @@ class ClockApp:
         total = sum(i.get_width() for i in images) + space * (len(images) - 1)
         date_font = self.fonts["mid"]
         gap = int(h * 0.04)
-        block = big.get_ascent() - big.get_descent() + gap + date_font.get_height()     # descent is negative
+        block = big.get_ascent() - big.get_descent()                # descent is negative
+        if self.data["date"]:
+            block += gap + date_font.get_height()
         baseline = area.centery - block // 2 + big.get_ascent()
         x = (w - total) // 2
         for image, font in zip(images, fonts):
             self.screen.blit(image, (x, baseline - font.get_ascent()))
             x += image.get_width() + space
-        date = "%s, %s %d" % (dt.strftime("%A"), dt.strftime("%B"), dt.day)
-        self.text(date, "mid", theme.DIM, w // 2, baseline - big.get_descent() + gap)
+        if self.data["date"]:
+            date = "%s, %s %d" % (dt.strftime("%A"), dt.strftime("%B"), dt.day)
+            self.text(date, "mid", theme.DIM, w // 2, baseline - big.get_descent() + gap)
+
+    def world_entries(self):
+        """[(label, time or None, note)] for your own time and each chosen city.
+        The note says how a city's day compares ("+5h", "Tomorrow, +9h")."""
+        local = tk.now_local()
+        here = tk.zone_label(self.local_zone) if self.local_zone else "Your time"
+        entries = [("Local", local, here)]
+        for zone in self.data["world"]:
+            dt = tk.zone_now(zone)
+            entries.append((tk.zone_label(zone), dt, "unavailable" if dt is None else tk.relative_label(dt, local)))
+        if len(entries) > 1 and all(dt is None for _, dt, _ in entries[1:]):
+            self.message = "Time zones are not available on this system"
+        return entries
+
+    def draw_world_analog(self, w, h, area):
+        """A small analog clock for each city, in rows of up to three."""
+        entries = self.world_entries()[:6]
+        cols = min(3, len(entries))
+        rows = (len(entries) + cols - 1) // cols
+        cell_w, cell_h = int(w * 0.90) // cols, area.height // rows
+        labels = int(h * 0.022) + self.fonts["tab"].get_height() + self.fonts["small"].get_height()
+        radius = int(min(cell_w * 0.36, (cell_h - labels - h * 0.02) * 0.5))
+        block = 2 * radius + labels                                         # one clock with its labels
+        y0 = area.centery - (rows * block + (rows - 1) * int(h * 0.03)) // 2
+        for i, (label, dt, note) in enumerate(entries):
+            row, col = divmod(i, cols)
+            in_row = min(cols, len(entries) - row * cols)                   # center a short last row
+            x0 = (w - in_row * cell_w) // 2
+            cx = x0 + col * cell_w + cell_w // 2
+            top = y0 + row * (block + int(h * 0.03))
+            center = (cx, top + radius)
+            if dt is None:
+                pygame.draw.circle(self.screen, theme.CARD, center, radius)
+                pygame.draw.circle(self.screen, theme.CARD_BORDER, center, radius, 2)
+            else:
+                self.draw_analog(dt, center, radius)
+            y = center[1] + radius + int(h * 0.012)
+            self.text(label, "tab", theme.TEXT, cx, y)
+            self.text(note, "small", theme.DIM, cx, y + self.fonts["tab"].get_height())
+
+    def draw_world_digital(self, w, h):
+        """A card with the time for each city, in rows of three."""
+        h24 = tk.use_24h()
+        entries = self.world_entries()[:6]
+        cols, gap = 3, int(w * 0.025)
+        card_w = (int(w * 0.88) - gap * (cols - 1)) // cols
+        card_h = int(h * 0.25)
+        rows = (len(entries) + cols - 1) // cols
+        y0 = int(h * 0.50) - (rows * card_h + (rows - 1) * gap) // 2
+        for i, (label, dt, note) in enumerate(entries):
+            row, col = divmod(i, cols)
+            in_row = min(cols, len(entries) - row * cols)
+            x0 = (w - (card_w * in_row + gap * (in_row - 1))) // 2
+            rect = pygame.Rect(x0 + col * (card_w + gap), y0 + row * (card_h + gap), card_w, card_h)
+            theme.card(self.screen, rect, theme.CARD, radius=22)
+            self.screen.blit(self.fonts["small"].render(label, True, theme.DIM), (rect.x + 24, rect.y + int(h * 0.03)))
+            time_text = "--:--" if dt is None else tk.format_time(dt, h24, seconds=self.data["seconds"])
+            self.screen.blit(self.fonts["big"].render(time_text, True, theme.TEXT), (rect.x + 24, rect.y + int(h * 0.09)))
+            self.screen.blit(self.fonts["small"].render(note, True, theme.DIM), (rect.x + 24, rect.y + int(h * 0.175)))
+
+    def draw_edit(self, w, h):
+        """The Clock tab's settings."""
+        self.text("Clock settings", "mid", theme.TEXT, w // 2, int(h * 0.15))
+        margin, row_h, gap = int(w * 0.12), int(h * 0.105), int(h * 0.02)
+        top = int(h * 0.24)
+        for i, (key, label) in enumerate(EDIT_ROWS):
+            rect = pygame.Rect(margin, top + i * (row_h + gap), w - 2 * margin, row_h)
+            selected = i == self.edit_sel
+            ui.row(self.screen, rect, label, self.fonts["mid"], selected, radius=16, pad=28)
+            if key == "cities":
+                count = len(self.data["world"])
+                value = "%d %s  >" % (count, "city" if count == 1 else "cities")
+                ui.blit_right(self.screen, self.fonts["small"].render(value, True, theme.TEXT_ON_ACCENT if selected else theme.DIM),
+                              rect, 28)
+            else:
+                on = tk.use_24h() if key == "h24" else self.data[key]
+                ui.switch(self.screen, rect.right - 24, rect.centery, on)
+            self.taps.append((rect, ("edit", i)))
+        done = pygame.Rect(0, 0, int(w * 0.20), int(h * 0.075))
+        done.center = (w // 2, int(h * 0.86))
+        ui.pill_button(self.screen, done, "Done", self.fonts["btn"], theme.ACCENT, theme.TEXT_ON_ACCENT)
+        self.taps.append((done, ("act", "RED")))
 
     def draw_stopwatch(self, w, h, now):
         sw = self.data["stopwatch"]
@@ -477,39 +601,6 @@ class ClockApp:
         self.button(int(w * 0.70), cy, label, fill_color, theme.TEXT_ON_ACCENT, "GREEN")
         self.hint(w, h, "GREEN start / pause   |   RED skip   |   UP reset the cycle")
 
-    def draw_world(self, w, h):
-        local = tk.now_local()
-        h24 = tk.use_24h()
-        entries = [("Local", None)] + [(tk.zone_label(z), z) for z in self.data["world"]]
-        cols, gap = 3, int(w * 0.025)
-        card_w = (int(w * 0.88) - gap * (cols - 1)) // cols
-        card_h = int(h * 0.25)
-        x0, y0 = (w - (card_w * cols + gap * (cols - 1))) // 2, int(h * 0.19)
-        any_time = False
-        for i, (label, zone) in enumerate(entries[:6]):
-            rect = pygame.Rect(x0 + (i % cols) * (card_w + gap), y0 + (i // cols) * (card_h + gap),
-                               card_w, card_h)
-            theme.card(self.screen, rect, theme.CARD, radius=22)
-            dt = local if zone is None else tk.zone_now(zone)
-            self.screen.blit(self.fonts["small"].render(label, True, theme.DIM), (rect.x + 24, rect.y + int(h * 0.03)))
-            if dt is None:
-                time_text, sub = "--:--", "unavailable"
-            else:
-                any_time = True
-                time_text = tk.format_time(dt, h24)
-                sub = tk.zone_label(self.local_zone) if zone is None and self.local_zone else (
-                    "Your time" if zone is None else tk.relative_label(dt, local))
-            self.screen.blit(self.fonts["big"].render(time_text, True, theme.TEXT), (rect.x + 24, rect.y + int(h * 0.09)))
-            self.screen.blit(self.fonts["small"].render(sub, True, theme.DIM), (rect.x + 24, rect.y + int(h * 0.175)))
-        pill = pygame.Rect(0, 0, int(w * 0.26), int(h * 0.085))
-        pill.center = (w // 2, int(h * 0.85))
-        theme.card(self.screen, pill, theme.CARD, radius=pill.height // 2)
-        ui.blit_center(self.screen, self.fonts["btn"].render("Edit cities", True, theme.ACCENT), pill.center)
-        self.taps.append((pill, ("act", "GREEN")))
-        if not any_time and len(entries) > 1:
-            self.message = "Time zones are not available on this system"
-        self.hint(w, h, "GREEN edit cities   |   LEFT / RIGHT change tab")
-
     def draw_pick(self, w, h):
         world = self.data["world"]
         self.text("Choose up to %d cities  (%d selected)" % (MAX_CITIES, len(world)), "mid",
@@ -550,6 +641,7 @@ def main():
     pygame.key.set_repeat(400, 120)             # laptop: hold UP / DOWN to repeat
     app = ClockApp(screen)
     held_keys = set()
+    touch = ui.Touch()                          # taps act when the finger lifts; holding opens the settings
 
     def on_event(event, now):
         if event.type == pygame.KEYUP:
@@ -562,10 +654,14 @@ def main():
                 held_keys.add(event.key)
                 if not repeated or event.key in (pygame.K_UP, pygame.K_DOWN):
                     app.act(KEYS[event.key])
-        elif ui.is_tap(event):
-            app.tap(event.pos)
+        else:
+            tapped = touch.event(event, now)
+            if tapped:
+                app.tap(tapped)
 
     def frame(now):
+        if touch.held(now):
+            app.act("EDIT")
         app.update(controls, now)
         app.draw(now)
 

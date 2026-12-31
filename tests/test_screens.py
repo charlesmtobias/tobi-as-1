@@ -298,6 +298,23 @@ def test_clock_tabs(screen, frozen, dark):
     tk.set_setting("clock_24h", True)
     draw_clock(app, "digital_24h_%s" % mode, now)
     tk.set_setting("clock_24h", False)
+    app.data["face"] = "world_analog"
+    draw_clock(app, "world_analog_%s" % mode, now)
+    app.data["face"] = "world_digital"
+    draw_clock(app, "world_%s" % mode, now)
+    app.data["seconds"] = app.data["date"] = False
+    app.data["face"] = "analog"
+    draw_clock(app, "analog_plain_%s" % mode, now)
+    app.data["face"] = "digital"
+    draw_clock(app, "digital_plain_%s" % mode, now)
+    app.act("EDIT")
+    draw_clock(app, "settings_%s" % mode, now)
+    app.act("GREEN")
+    app.act("DOWN")
+    draw_clock(app, "pick_%s" % mode, now)
+    app.message = "Up to 5 cities"
+    draw_clock(app, "pick_message_%s" % mode, now)
+    app.mode, app.message = "main", ""
     app.tab = 1
     draw_clock(app, "stopwatch_idle_%s" % mode, now)
     sw = app.data["stopwatch"]
@@ -330,19 +347,12 @@ def test_clock_tabs(screen, frozen, dark):
     pomo["phase"], pomo["cd"] = "long", tk.cd_new(tk.POMO_LENGTHS["long"])
     draw_clock(app, "pomodoro_long_%s" % mode, now)
     pomo["cd"] = tk.cd_new(tk.POMO_LENGTHS["long"])
-    app.tab = 4
-    draw_clock(app, "world_%s" % mode, now)
-    app.act("GREEN")
-    app.act("DOWN")
-    draw_clock(app, "pick_%s" % mode, now)
-    app.message = "Up to 5 cities"
-    draw_clock(app, "pick_message_%s" % mode, now)
 
 
 def test_clock_world_unavailable(screen, frozen, monkeypatch):
     app = clock_app(screen)
     monkeypatch.setattr(tk, "zone_now", lambda zone: None)
-    app.tab = 4
+    app.data["face"] = "world_digital"
     draw_clock(app, "world_unavailable", frozen.now)
 
 

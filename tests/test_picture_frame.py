@@ -125,13 +125,17 @@ def test_act_and_overlay(pf, screen):
     assert frame.overlay_until == 0.0
     frame.act("GREEN", 12)
     assert frame.cfg["paused"] and frame.indicator_until == 14
-    frame.act("YELLOW", 12)
+    frame.act("YELLOW", 12)                     # YELLOW is free: it does nothing here
+    assert not frame.settings_open
+    frame.act("EDIT", 12)                       # holding HOME opens the settings
     assert frame.settings_open and frame.sel == 0
+    frame.act("EDIT", 12)                       # and does nothing inside them
+    assert frame.settings_open
 
 
 def test_settings_panel(pf, screen):
     frame = frame_with(pf, screen, 3)
-    frame.act("YELLOW", 0)
+    frame.act("EDIT", 0)
     frame.act("RIGHT", 0)
     assert frame.cfg["interval"] == 60
     frame.act("LEFT", 0)
@@ -264,18 +268,22 @@ def test_main_loop(pf, monkeypatch, screen):
     script = [
         (["RIGHT", "DOWN"], []),
         ([], [key(pygame.K_LEFT), key(pygame.K_RETURN), key(pygame.K_SPACE), key(pygame.K_BACKSPACE)]),
-        ([], [key(pygame.K_t), key(pygame.K_ESCAPE), key(pygame.K_t), key(pygame.K_DOWN)]),   # ESC closes settings
+        ([], [key(pygame.K_e), key(pygame.K_ESCAPE), key(pygame.K_e), key(pygame.K_DOWN)]),   # ESC closes settings
         ([], [key(pygame.K_ESCAPE)]),
         ([], [click((500, 300)), release((500 - w // 5, 310))]),
         ([], [click((500, 300)), release((510, 310))]),
         ([], [click((500, 300)), release((560, 300))]),          # neither a tap nor a swipe
-        ([], [release((500, 300)), key(pygame.K_ESCAPE)]),
+        ([], [release((500, 300))]),
+        ([], [click((600, 300))]),                                # a finger held still...
+    ] + [([], [])] * 30 + [
+        ([], [release((605, 300)), key(pygame.K_ESCAPE)]),        # ...opens the settings, and its lift is no tap
+        ([], [key(pygame.K_ESCAPE)]),
     ]
     fake = freeze_time(monkeypatch)
     made, clock = run_main(monkeypatch, pf, script, fake_time=fake)
     names = [a[0] for a in acts]
-    assert names == ["RIGHT", "DOWN", "LEFT", "GREEN", "GREEN", "RED", "YELLOW", "YELLOW", "DOWN"]
+    assert names == ["RIGHT", "DOWN", "LEFT", "GREEN", "GREEN", "RED", "EDIT", "EDIT", "DOWN", "EDIT"]
     assert [s[0] for s in swipes] == [-(w // 5)]
-    assert [t[0] for t in taps] == [(510, 310)]
+    assert [t[0] for t in taps] == [(500, 300)]                 # a tap counts where the finger went down
     assert made[0].closed
     assert tk.get_setting("frame") is not None          # saved on the way out

@@ -198,12 +198,53 @@ def test_holding_home_or_other_buttons_does_not_go_home(gpio, monkeypatch):
     exits, _ = fake_exit(monkeypatch)
     controls = make(gpio)
     press("HOME")
-    settle(0.6)
+    settle(0.3)
     press("GREEN")
     press("RED")
-    settle(0.3)
+    settle(0.2)
     assert exits == []
     assert controls.get_events() == ["GREEN", "RED"]  # other buttons arrive at once
+
+
+def test_holding_home_reports_edit(gpio, monkeypatch):
+    exits, _ = fake_exit(monkeypatch)
+    monkeypatch.setattr(hardware, "EDIT_HOLD_SECONDS", 0.3)
+    controls = make(gpio)
+    press("HOME")
+    settle(0.15)
+    assert controls.get_events() == []               # not yet
+    settle(0.3)
+    assert controls.get_events() == ["EDIT"]         # while it is still held
+    settle(0.4)
+    assert controls.get_events() == []               # once per hold
+    press("HOME", False)
+    settle(0.05)
+    tap("HOME")                                      # the hold was not the first half of a double-tap
+    assert exits == []
+    press("HOME")                                    # a real double-tap still goes home
+    settle()
+    assert exits == [0]
+
+
+def test_edit_hold_is_not_reported_for_home_held_at_start(gpio, monkeypatch):
+    monkeypatch.setattr(hardware, "EDIT_HOLD_SECONDS", 0.1)
+    FakePin.pins = {hardware.PINS["HOME"]: True}    # still held from leaving the last app
+    controls = make(gpio)
+    settle(0.3)
+    assert controls.get_events() == []
+
+
+def test_launcher_controls_report_edit_too(gpio, monkeypatch):
+    monkeypatch.setattr(hardware, "EDIT_HOLD_SECONDS", 0.1)
+    controls = make(gpio, home=False)
+    press("HOME")
+    settle(0.3)
+    assert controls.get_events() == ["HOME", "EDIT"]
+
+
+def test_edit_hold_lasts_0_8_seconds():
+    assert hardware.EDIT == "EDIT" and hardware.EDIT_HOLD_SECONDS == 0.8
+    assert hardware.PYGAME_KEYMAP["EDIT"] == "K_e"
 
 
 def test_home_held_at_start_is_not_a_tap(gpio, monkeypatch):

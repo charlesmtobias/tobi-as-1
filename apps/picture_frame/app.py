@@ -9,11 +9,12 @@ Controls
     LEFT / RIGHT   previous / next photo
     GREEN          pause or resume the slideshow. Paused on one photo is a
                    plain full-screen picture, and it stays that way next time.
-    YELLOW         settings (how often, shuffle, fit or fill, fade, clock)
+    hold HOME      settings (how often, shuffle, fit or fill, fade, clock)
     DOWN           show or hide the on-screen controls; RED hides them
 In the settings: UP / DOWN choose, LEFT / RIGHT or GREEN change, RED closes.
-On a laptop: arrows, SPACE / ENTER for GREEN, BACKSPACE for RED, T for YELLOW.
-Touch: swipe left or right for previous / next, tap to show the controls.
+On a laptop: arrows, SPACE / ENTER for GREEN, BACKSPACE for RED, E for settings.
+Touch: swipe left or right for previous / next, tap to show the controls, hold
+a finger on the screen for the settings.
 
 Photos are prepared in the background, one ahead, so changes are smooth even
 with large phone photos. With Pillow installed (python3-pil, normally already
@@ -60,7 +61,7 @@ FADE_SECONDS = 0.8
 OVERLAY_SECONDS = 5.0
 RESCAN_SECONDS = 60.0
 
-KEYS = {**ui.NAV_KEYS, pygame.K_t: "YELLOW"}
+KEYS = ui.NAV_KEYS
 
 
 # --------------------------------------------------------------------------
@@ -319,7 +320,7 @@ class Frame:
             self.step(-1, now)
         elif name == "GREEN":
             self.toggle_pause(now)
-        elif name == "YELLOW":
+        elif name == "EDIT":
             self.settings_open, self.sel = True, 0
         elif name == "DOWN":
             self.overlay_until = 0.0 if now < self.overlay_until else now + OVERLAY_SECONDS
@@ -586,6 +587,7 @@ def main():
     controls = hardware.Controls()
     frame = Frame(screen, time.time())
     down = [None]                       # where the finger went down, for swipes
+    touch = ui.Touch()                  # taps, and a held finger for the settings
 
     def on_event(event, now):
         if event.type == pygame.KEYDOWN:
@@ -596,17 +598,22 @@ def main():
                     frame.quit = True
             elif event.key in KEYS:
                 frame.act(KEYS[event.key], now)
+            return
+        tapped = touch.event(event, now)
+        if tapped:
+            frame.tap(tapped, now)
         elif ui.is_tap(event):
             down[0] = event.pos
         elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and down[0]:
             dx, dy = event.pos[0] - down[0][0], event.pos[1] - down[0][1]
             if abs(dx) > frame.size[0] * 0.10 and abs(dx) > abs(dy) * 1.5:
                 frame.swipe(dx, now)
-            elif abs(dx) < 25 and abs(dy) < 25:
-                frame.tap(event.pos, now)
+        if event.type == pygame.MOUSEBUTTONUP:
             down[0] = None
 
     def update_and_draw(now):
+        if touch.held(now):
+            frame.act("EDIT", now)
         frame.update(now)
         frame.draw(now)
 
