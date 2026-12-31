@@ -571,7 +571,10 @@ known-good commit. `DESK_SAVE_SCREENS=<folder>` saves them all as PNGs to look a
       the quick panel's volume tick). Hello's Test speaker and Test mic buttons
       show whether playing and recording work (a failure shows in red).
 - [ ] Whether the microphones need 2-channel recording (`RECORD_CHANNELS` in
-      `hardware.py`).
+      `hardware.py`). Recording works (Notes, Hello), but it is quiet. The
+      mic gain is the driver's default, untouched (`Capture` and the `Input
+      Boost Mixer` controls on card `wm8960soundcard`). Tune it before relying on
+      speech-to-text, and ask before saving any change to it.
 - [ ] Whether the audio HAT has an onboard button, and which GPIO it uses. If it
       collides with a pin in the table above, fix the table.
 - [ ] Display rotation: confirm 1280x720 landscape matches the case.

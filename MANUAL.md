@@ -178,7 +178,9 @@ copy.
 None of these are built. Each one is a good first project:
 
 - **Voice notes to text.** Turn Notes' recordings into text on the device, with a
-  small offline speech model (one of 40 to 75 MB suits the SD card).
+  small offline speech model (one of 40 to 75 MB suits the SD card). Recordings
+  come out fairly quiet. The microphone gain may need turning up first, with
+  `amixer -c wm8960soundcard` (the `Capture` and `Input Boost Mixer` controls).
 - **Sync notes to your computer.** Copy new recordings (or their text) to your
   computer automatically.
 - **Talk to Claude.** Hold YELLOW in the Claude app to send a spoken message to
