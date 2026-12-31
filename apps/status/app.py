@@ -12,6 +12,9 @@ If several sessions are open, the top of the screen becomes a grid with a
 tile for each, colored by its state, the ones that most need attention first. A short chime plays when the
 state changes to "Needs you" or "Done". YELLOW turns the chime on and off.
 
+Hold HOME (or a finger on the screen) to connect a computer: the page shows a
+code and the one command to type there (see connect_page.py).
+
 When Claude asks permission to use a tool (and the hook script on the computer
 is set up for it, see tools/claude_status_hook.py), the request shows in a card:
 GREEN (or a tap on Allow) allows it, RED (or Deny) denies it. Answering on the
@@ -41,6 +44,7 @@ import pygame
 import hardware
 import status_server
 import theme
+from connect_page import ConnectPage
 import timekeeping as tk
 import ui
 
@@ -193,6 +197,7 @@ def make_fonts(height):
         "mid": theme.font(int(height * 0.055)),
         "small": theme.font(int(height * 0.040)),
         "tile": theme.font(int(height * 0.058), bold=True),
+        "cmd": theme.font(int(height * 0.042), bold=True),
     }
 
 
@@ -359,6 +364,7 @@ def main():
     state = {"chime_on": True, "sessions": {}, "usage": {}, "last_read": 0.0, "previous": None, "running": True,
              "requests": [], "taps": [], "note": None}
     touch = ui.Touch()
+    connect = ConnectPage(screen, fonts)        # hold HOME (or a finger): connect a computer
 
     def toggle_chime():
         state["chime_on"] = not state["chime_on"]
@@ -377,7 +383,11 @@ def main():
         state["last_read"] = 0.0                # read again at once
 
     def on_control(name, now):
-        if name == "YELLOW":
+        if not connect.closed:
+            connect.act(name, now)
+        elif name == "EDIT":
+            connect.open(now)
+        elif name == "YELLOW":
             toggle_chime()
         elif name in ("GREEN", "RED"):
             answer(name, now)
@@ -386,16 +396,28 @@ def main():
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 state["running"] = False
+            elif not connect.closed or ui.NAV_KEYS.get(event.key) == "EDIT":
+                if event.key in ui.NAV_KEYS:
+                    on_control(ui.NAV_KEYS[event.key], now)
             elif event.key == pygame.K_t:       # laptop stand-in for YELLOW
                 toggle_chime()
             elif ui.NAV_KEYS.get(event.key) in ("GREEN", "RED"):
                 answer(ui.NAV_KEYS[event.key], now)
         tapped = touch.event(event, now)
+        if tapped and not connect.closed:
+            connect.tap(tapped, now)
+            return
         choice = ui.hit(state["taps"], tapped) if tapped else None
         if choice:
             answer(choice, now)
 
     def frame(now):
+        if touch.held(now) and connect.closed:
+            connect.open(now)
+        if not connect.closed:
+            connect.update(now)
+            connect.draw(now)
+            return
         if now - state["last_read"] > 0.5:
             state["last_read"] = now
             state["sessions"] = demo_sessions(now) if demo else status_server.read_active_sessions()

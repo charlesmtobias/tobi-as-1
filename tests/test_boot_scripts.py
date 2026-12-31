@@ -62,3 +62,42 @@ def test_invisible_cursor_file_is_valid_and_empty():
         assert kind == fields[1] == cursor.IMAGE_TYPE and fields[2] == size
         assert fields[0] == 36 and fields[4:6] == (1, 1) and fields[9] == 0      # 1 x 1, fully transparent
     assert "default" in cursor.NAMES and "left_ptr" in cursor.NAMES
+
+
+def reset(tmp_path, answers, *args):
+    env = dict(os.environ, DESK_RESET_NO_SYSTEM="1", DESK_STATE_DIR=str(tmp_path / "state"),
+               DESK_NOTES_DIR=str(tmp_path / "notes"), DESK_PICTURES_DIR=str(tmp_path / "pictures"))
+    done = subprocess.run([SH, os.path.join(ROOT, "tools", "reset_device.sh")] + list(args), env=env,
+                          input=answers.encode(), capture_output=True, timeout=60)
+    assert done.returncode == 0, done.stderr.decode()
+    return done.stdout.decode()
+
+
+def fill(tmp_path):
+    state = tmp_path / "state"
+    for folder in ("state", "notes", "pictures/trip"):
+        (tmp_path / folder).mkdir(parents=True, exist_ok=True)
+    for name in ("status.json", "usage.json", "permissions.json", "token.txt", "settings.json", "clock.json",
+                 "asteroids.json", "launcher.log"):
+        (state / name).write_text("x")
+    (tmp_path / "notes" / "note-1.wav").write_text("x")
+    (tmp_path / "pictures" / "trip" / "a.jpg").write_text("x")
+    return state
+
+
+def test_reset_asks_about_each_kind(tmp_path):
+    state = fill(tmp_path)
+    out = reset(tmp_path, "y\nn\nY\nno\n")                         # Claude yes, notes no, photos yes, settings no
+    assert sorted(os.listdir(state)) == ["asteroids.json", "clock.json", "launcher.log", "settings.json"]
+    assert os.listdir(tmp_path / "notes") == ["note-1.wav"]
+    assert os.listdir(tmp_path / "pictures") == []                 # sub-folders too, folder kept
+    assert "passwd" in out and "Saved networks" in out
+
+
+def test_reset_everything_or_nothing(tmp_path):
+    state = fill(tmp_path)
+    reset(tmp_path, "")                                            # no answers: nothing is deleted
+    assert len(os.listdir(state)) == 8
+    reset(tmp_path, "", "--yes")
+    assert os.listdir(state) == ["launcher.log"]
+    assert os.listdir(tmp_path / "notes") == [] and os.listdir(tmp_path / "pictures") == []

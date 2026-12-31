@@ -1,0 +1,176 @@
+# Your desk device
+
+A little desk computer with a touchscreen, a joystick, and three buttons. Out of
+the box it shows what Claude Code is doing on your computer, keeps time, records
+voice notes, and shows your photos. It is also a blank slate: you can add your own
+apps and games (see "Making it yours" at the end).
+
+The examples below use the device's name, `tobi-as-1`. If it has been renamed,
+use the new name: Settings > Claude status setup shows it.
+
+## The controls
+
+Every control does the same job in every app.
+
+| Control | What it does |
+|---|---|
+| **Joystick** | Move: through menus, lists, or the ship in a game |
+| **Joystick press (HOME), twice quickly** | Go back to the home screen, from any app |
+| **Joystick press, held for a moment** | Edit or change settings for what's on screen (if it has any) |
+| **GREEN** | OK, or the main action: open, start, play, fire |
+| **RED** | Back, or the second action: close, cancel, delete, reset |
+| **YELLOW** | Hold to talk (Notes). Asteroids uses it to pause |
+| **Touch** | Tap to choose, swipe to page. Holding a finger still does the same as holding HOME |
+
+A single press of HOME does nothing, so bumping it while steering is harmless.
+
+## The home screen
+
+The home screen shows your apps as icons, with the time at the top left and the
+Claude status at the top right.
+
+- **Open an app:** move to it and press GREEN, or tap it.
+- **Rearrange icons:** hold HOME, or hold a finger on an icon. The icon lifts and
+  bobs. Move it with the joystick, or tap where it should go. Press GREEN or RED
+  to put it down.
+- **Tap the time** to open the Clock.
+- A running timer or stopwatch shows as a small pill at the top, and a finished
+  timer rings here.
+
+## The apps
+
+**Claude** shows what Claude Code is doing on your computer: blue while it works,
+orange when it needs you, green when it's done. With several sessions open, each
+gets its own tile. Below that are your plan's 5-hour and weekly limits. When
+Claude asks permission to do something, a card appears: GREEN allows it, RED
+denies it. YELLOW turns the chime on and off. Hold HOME to connect a computer
+(see the next section).
+
+**Clock** has four tabs (LEFT / RIGHT): Clock, Stopwatch, Timer, and Pomodoro. On
+the Clock tab, UP / DOWN switch between an analog clock, a digital clock, and
+world clocks; hold HOME to choose cities, 24-hour time, seconds, and the date.
+Timers keep running while you use other apps.
+
+**Notes** records voice memos. Hold YELLOW and talk; let go to save. UP / DOWN
+choose a note, GREEN plays it, RED deletes it (it asks first). Each note can be up
+to five minutes.
+
+**Picture Frame** shows a slideshow of your photos (see "Adding photos"). LEFT /
+RIGHT go back and forward, GREEN pauses on one photo, and holding HOME opens its
+settings: how often to change, shuffle, fit or fill the screen, fade, and a clock.
+
+**Settings** has Network (Wi-Fi), Claude status setup, Display (brightness and
+dark mode), Time & clock (12 or 24 hours, time zone), System (temperature,
+memory, storage), and Power (restart or shut down).
+
+**Asteroids:** LEFT / RIGHT turn, UP thrusts, GREEN fires, RED jumps to
+hyperspace, YELLOW pauses.
+
+**Hello World** checks the hardware: it lights up each button as you press it,
+shows where you touch, and has buttons to test the speaker and microphones.
+
+## Connecting your computer to Claude
+
+The Claude app shows what Claude Code is doing on a computer once that computer
+is connected. You need:
+
+- Claude Code on the computer, and Python 3.
+- The computer and the device on the same network.
+
+To connect:
+
+1. On the device, open **Claude** and hold HOME (or hold a finger on the screen).
+   A *Connect a computer* page shows a 6-digit code and a command.
+2. On the computer, open a terminal and type the command shown, for example:
+
+   Mac or Linux:
+   ```
+   curl -s http://tobi-as-1.local:8765/connect.py | python3 - 482913
+   ```
+   Windows (PowerShell):
+   ```
+   curl.exe -s http://tobi-as-1.local:8765/connect.py | python - 482913
+   ```
+3. The device says **Connected!** Restart Claude Code on the computer.
+
+The code works once, for ten minutes. Connect as many computers as you like, each
+with a new code. The setup keeps a backup of Claude Code's settings and keeps any
+status line you already had.
+
+Good to know:
+
+- **Plan limits** (the 5-hour and weekly bars) appear for Pro and Max plans, once
+  Claude Code has replied in a terminal session. The Claude desktop app does not
+  send them.
+- **Allow and deny:** a permission request waits 30 seconds for GREEN or RED on
+  the device, then goes back to the usual prompt on the computer. To change the
+  wait, set `"approve_seconds"` in `~/.desk_status.json` on the computer (0 turns
+  it off).
+- **Disconnect one computer:** run the same command with `--remove` instead of a
+  code.
+- **Disconnect every computer:** on the Connect page, choose *Disconnect all
+  computers*. The device gets a new password, so no computer connected so far can
+  send any more.
+
+## Adding photos
+
+Copy JPG or PNG photos into the `pictures` folder on the device. From a Mac or
+Linux computer:
+
+```
+scp *.jpg mike@tobi-as-1.local:desk/pictures/
+```
+
+On Windows, the same command works in PowerShell. Photos appear within a minute.
+iPhone photos in HEIC format don't work; export them as JPEG first.
+
+## Wi-Fi
+
+Settings > Network > Join a Wi-Fi network lists the networks nearby. Pick one
+and type its password on the on-screen keyboard. Saved networks can be forgotten
+under Settings > Network > Saved networks.
+
+## Getting in from a computer (SSH)
+
+```
+ssh mike@tobi-as-1.local
+```
+
+Settings > Claude status setup and Settings > Network show the device's name and
+address if `.local` doesn't work on your network.
+
+## When something goes wrong
+
+- **An app is stuck:** double-press HOME to go home.
+- **The home screen is stuck:** over SSH, run `pkill -9 -f launcher.py`. It
+  restarts by itself within a few seconds.
+- **The regular Raspberry Pi desktop appears:** the home screen gave up after
+  crashing several times. Restart the device (Settings > Power, or
+  `sudo reboot`), and check `~/desk/state/launcher.log` for the error.
+- **Claude shows nothing:** check that the computer is connected (the Connect
+  page), that Claude Code was restarted after connecting, and that both are on the
+  same network. On the device, `sudo systemctl restart desk-status` restarts the
+  part that receives the status.
+- **Brightness can't be changed:** the screen's brightness control needs a
+  permission setting; ask whoever set the device up.
+
+## Making it yours
+
+The device runs a Python project in `~/desk`. Each app is a folder under
+`~/desk/apps/`, and new folders appear on the home screen by themselves. The
+easiest way to make one is to open the project in Claude Code and describe what
+you want: `CLAUDE.md` in the project tells Claude how the device works, what
+hardware it has, and the rules apps follow. `apps/hello/` is a small example to
+copy.
+
+## Passing it on
+
+To clear your notes, photos, Claude connections, and settings before giving the
+device to someone else:
+
+```
+sh ~/desk/tools/reset_device.sh
+```
+
+It asks about each kind of data, and lists what else you may want to change
+(Wi-Fi networks, the login password, the device's name).

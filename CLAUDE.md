@@ -128,8 +128,11 @@ status_server.py    background receiver for status messages (see below)
 timekeeping.py      shared clock settings, time formats, timers, alarms
 osk.py              on-screen keyboard for touch, joystick, and a real keyboard
 wifi.py             find, join, and forget Wi-Fi networks (NetworkManager)
-tools/              claude_status_hook.py runs on the owner's other computer;
-                    the *_boot.sh and start_launcher.sh scripts run on this device
+tools/              claude_status_hook.py and connect_computer.py run on the owner's
+                    computer; the *_boot.sh, start_launcher.sh, and reset_device.sh
+                    scripts run on this device
+MANUAL.md           the owner's guide: controls, apps, connecting a computer. Keep it
+                    in step when controls or apps change
 state/              runtime data (status, password); not in git
 tests/              the pytest suite (see "Tests" below)
 ```
@@ -317,6 +320,21 @@ apps/status/app.py            the Status app: status color (a grid of tiles for 
   open requests with `read_permissions()`. A deny rule in Claude Code still
   cannot be overridden by the device. The hook's `timeout` in the example settings
   (120 s) must stay above `approve_seconds`.
+- **Connecting a computer (pairing).** Hold HOME in the Claude app for its
+  *Connect a computer* page (`apps/status/connect_page.py`): a 6-digit code and one
+  command to type on the computer, `curl -s http://<name>.local:8765/connect.py |
+  python3 - <code>`. The receiver serves `tools/connect_computer.py` with its own
+  address filled in (from the request's Host header); that script trades the code
+  for the password (POST `/pair`), downloads the hook script, writes
+  `~/.desk_status.json`, and merges the hooks and status line into
+  `~/.claude/settings.json` (backup beside it, the owner's own status line kept as
+  `statusline_command`). `--remove` undoes it. A code works once for ten minutes;
+  five wrong codes lock pairing until a new code. Starting a code, reading its
+  state, and making a new password ("Disconnect all computers") are device-only
+  (127.0.0.1): `status_server.start_pairing_code()`, `pairing_info()`,
+  `disconnect_all_computers()`. `connect_computer.py` must stay plain ASCII
+  (Windows PowerShell pipes ASCII), and its `HOOKS` must match
+  `claude-hooks-example.json` (a test checks).
 - **Plan usage.** The same script, run as Claude Code's status line
   (`claude_status_hook.py statusline`, in the example settings), sends the 5-hour
   and weekly limits (used percentage and reset time) as a POST to `/usage`, and
@@ -470,6 +488,10 @@ The device is meant to boot straight into the launcher, with no desktop visible.
   brings the regular desktop back, so there is always a way in. The launcher's
   output goes to `state/launcher.log`.
 - `tools/uninstall_boot.sh` puts everything back to the normal desktop.
+- `tools/reset_device.sh` clears the owner's data before the device is passed on:
+  Claude sessions, usage and password; notes; photos; settings and app data. It asks
+  about each (`--yes` for all), restarts the receiver and launcher, and lists what it
+  leaves alone (Wi-Fi, login password, device name, SSH keys).
 - Over SSH the receiver can be controlled with `sudo systemctl status|restart
   desk-status`. Restart the launcher with `pkill -9 -f launcher.py` (close any
   open app first): the wrapper sees a crash and starts it again. A plain `pkill`

@@ -42,6 +42,25 @@ also withdrawn as soon as its session moves on (it was answered on the computer)
 Apps read the open requests with read_permissions() and answer with
 answer_permission().
 
+Connecting a computer (pairing): the Claude app shows a 6-digit code (held HOME
+opens it), and the owner runs one command on the computer:
+
+    curl -s http://<device>.local:8765/connect.py | python3 - <code>
+
+    GET  /connect.py            tools/connect_computer.py, with this device's address
+    GET  /claude_status_hook.py the hook script it installs
+    POST /pair  {"code": "123456"}  -> {"token": ...} for the code on the screen
+
+A code works once, for ten minutes, and five wrong codes lock pairing until a
+new code is shown. These three need no password: they are how a computer gets it.
+The Claude app drives pairing from the device itself (127.0.0.1 only):
+
+    POST /pair/start            a new code -> {"code", "expires"}
+    GET  /pair/status           {"code", "expires", "locked", "paired_at"}
+    POST /pair/new-password     a new password: every connected computer stops
+
+Apps use start_pairing_code(), pairing_info(), and disconnect_all_computers().
+
 Other endpoints:
     GET /health   returns {"ok": true}, no password needed
     GET /status   returns all sessions and the usage as JSON, password needed
@@ -54,6 +73,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import sys
 import threading
 import time
@@ -67,7 +87,10 @@ TOKEN_FILE = os.path.join(STATE_DIR, "token.txt")
 USAGE_FILE = os.path.join(STATE_DIR, "usage.json")
 PERMISSION_FILE = os.path.join(STATE_DIR, "permissions.json")
 MAX_PERMISSION_SECONDS = 300
-LOCAL_ADDRESSES = ("127.0.0.1", "::1")     # only the device itself may answer a permission request
+LOCAL_ADDRESSES = ("127.0.0.1", "::1")     # only the device itself may answer, or pair
+PAIR_SECONDS = 600                          # how long a pairing code works
+PAIR_TRIES = 5                              # wrong codes before pairing locks
+TOOLS_DIR = os.path.join(ROOT, "tools")
 
 PORT = int(os.environ.get("DESK_STATUS_PORT", "8765"))
 VALID_STATES = ("idle", "working", "needs_you", "done", "ended")
@@ -301,6 +324,99 @@ def answer_permission(rid, answer):
 
 
 # --------------------------------------------------------------------------
+# Pairing: giving a computer the password, for the code on the device's screen
+# --------------------------------------------------------------------------
+_pairing = {"code": None, "expires": 0.0, "tries": 0, "paired_at": None}
+
+
+def start_pairing(now=None):
+    """A new code, replacing any earlier one. Returns {"code", "expires"}."""
+    now = time.time() if now is None else now
+    with _lock:
+        _pairing.update(code="%06d" % secrets.randbelow(10 ** 6), expires=now + PAIR_SECONDS, tries=0)
+        return {"code": _pairing["code"], "expires": _pairing["expires"]}
+
+
+def pair(code, now=None):
+    """The password for the right code, or None. A code works once; too many
+    wrong ones lock pairing until a new code is started."""
+    now = time.time() if now is None else now
+    with _lock:
+        if not _pairing["code"] or now >= _pairing["expires"] or _pairing["tries"] >= PAIR_TRIES:
+            return None
+        if not secrets.compare_digest(str(code).strip().encode(), _pairing["code"].encode()):
+            _pairing["tries"] += 1
+            return None
+        _pairing.update(code=None, expires=0.0, paired_at=now)
+        return TOKEN
+
+
+def pairing_status(now=None):
+    now = time.time() if now is None else now
+    with _lock:
+        live = bool(_pairing["code"]) and now < _pairing["expires"]
+        return {"code": _pairing["code"] if live else None, "expires": _pairing["expires"] if live else 0,
+                "locked": live and _pairing["tries"] >= PAIR_TRIES, "paired_at": _pairing["paired_at"]}
+
+
+def new_password():
+    """Replace the password, so no computer connected so far can send. False if
+    it is fixed by DESK_STATUS_TOKEN."""
+    global TOKEN
+    if os.environ.get("DESK_STATUS_TOKEN"):
+        return False
+    token = secrets.token_urlsafe(16)
+    os.makedirs(STATE_DIR, exist_ok=True)
+    tmp = TOKEN_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(token + "\n")
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, TOKEN_FILE)
+    with _lock:
+        TOKEN = token
+        _pairing.update(code=None, expires=0.0, tries=0, paired_at=None)
+    return True
+
+
+def _local(method, path, data=None):
+    """For apps: ask the receiver on this device. The reply's JSON, or None."""
+    body = None if data is None else json.dumps(data).encode()
+    request = urllib.request.Request("http://127.0.0.1:%d%s" % (PORT, path), method=method, data=body,
+                                     headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=2) as response:
+            return json.loads(response.read() or b"{}")
+    except Exception:
+        return None
+
+
+def start_pairing_code():
+    """For apps: a new pairing code {"code", "expires"}, or None if the receiver
+    is not running."""
+    return _local("POST", "/pair/start", {})
+
+
+def pairing_info():
+    """For apps: {"code", "expires", "locked", "paired_at"}, or None."""
+    return _local("GET", "/pair/status")
+
+
+def disconnect_all_computers():
+    """For apps: a new password. True if it took."""
+    reply = _local("POST", "/pair/new-password", {})
+    return bool(reply and reply.get("ok"))
+
+
+def connect_script(address):
+    """tools/connect_computer.py, set to reach this device at address."""
+    with open(os.path.join(TOOLS_DIR, "connect_computer.py"), encoding="utf-8") as f:
+        return f.read().replace("__DESK_ADDRESS__", address)
+
+
+# --------------------------------------------------------------------------
 # Password
 # --------------------------------------------------------------------------
 def load_token():
@@ -331,6 +447,17 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write("status: %s\n" % (fmt % args))
 
+    def _send_text(self, text, kind="text/x-python; charset=utf-8"):
+        payload = text.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def _local_only(self):
+        return self.client_address[0] in LOCAL_ADDRESSES
+
     def _send(self, code, body=None):
         payload = json.dumps(body if body is not None else {"ok": code < 400}).encode()
         self.send_response(code)
@@ -350,6 +477,18 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 return self._send(401)
             return self._send(200, {"sessions": read_sessions(), "usage": read_usage()})
+        if self.path == "/connect.py":
+            # The address the computer used to reach us, so the script talks back
+            # the same way (a .local name keeps working if the address changes).
+            address = self.headers.get("Host", "")
+            if not re.fullmatch(r"[A-Za-z0-9.\-]+(:\d+)?|\[[0-9A-Fa-f:]+\](:\d+)?", address):
+                address = "%s.local:%d" % (socket.gethostname(), PORT)
+            return self._send_text(connect_script(address))
+        if self.path == "/claude_status_hook.py":
+            with open(os.path.join(TOOLS_DIR, "claude_status_hook.py"), encoding="utf-8") as f:
+                return self._send_text(f.read())
+        if self.path == "/pair/status":
+            return self._send(200, pairing_status()) if self._local_only() else self._send(403)
         match = re.fullmatch(r"/permission/([0-9a-f]{1,32})", self.path)
         if match:
             if not self._authorized():
@@ -374,6 +513,21 @@ class Handler(BaseHTTPRequestHandler):
         # Read the body before any reply, even a refusal: closing a connection
         # with unread data can reset it before the sender sees the answer.
         data = self._body()
+        if self.path == "/pair":
+            code = data.get("code") if isinstance(data, dict) else None
+            token = pair(code) if code else None
+            if token:
+                return self._send(200, {"ok": True, "token": token})
+            locked = pairing_status()["locked"]
+            return self._send(429 if locked else 403, {"ok": False, "error": (
+                "Too many wrong codes. Show a new code on the device and try again." if locked else
+                "That code is wrong or has expired. Check the code on the device's screen.")})
+        if self.path in ("/pair/start", "/pair/new-password"):
+            if not self._local_only():
+                return self._send(403)
+            if self.path == "/pair/start":
+                return self._send(200, start_pairing())
+            return self._send(200 if new_password() else 409)
         match = re.fullmatch(r"/permission/([0-9a-f]{1,32})/(answer|cancel)", self.path)
         if match and match.group(2) == "answer":
             if self.client_address[0] not in LOCAL_ADDRESSES:

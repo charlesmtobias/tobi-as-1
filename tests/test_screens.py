@@ -401,6 +401,31 @@ def test_status(screen, frozen, dark):
     check("status_permission_%s" % mode, screen)
 
 
+@pytest.mark.parametrize("dark", [False, True])
+def test_status_connect_page(screen, frozen, dark, monkeypatch):
+    mode = "dark" if dark else "light"
+    theme.apply(dark)
+    status = load_app("status")
+    import connect_page
+    info = {"code": "482913", "expires": FIXED_EPOCH + 583, "locked": False, "paired_at": None}
+    monkeypatch.setattr(status_server, "start_pairing_code", lambda: {"code": info["code"]})
+    monkeypatch.setattr(status_server, "pairing_info", lambda: dict(info))
+    page = connect_page.ConnectPage(screen, status.make_fonts(screen.get_height()), "tobi-as-1.local:8765")
+    page.open(FIXED_EPOCH)
+    page.draw(FIXED_EPOCH)
+    check("connect_code_%s" % mode, screen)
+    page.info = dict(info, paired_at=FIXED_EPOCH + 5)
+    page.draw(FIXED_EPOCH)
+    check("connect_done_%s" % mode, screen)
+    page.info = dict(info, code=None)
+    page.sel, page.confirm = 1, True
+    page.draw(FIXED_EPOCH)
+    check("connect_confirm_%s" % mode, screen)
+    page.info, page.confirm = None, False
+    page.draw(FIXED_EPOCH)
+    check("connect_no_receiver_%s" % mode, screen)
+
+
 # ---- picture frame ---------------------------------------------------------------------
 def photo_surface(size):
     surface = pygame.Surface(size)
