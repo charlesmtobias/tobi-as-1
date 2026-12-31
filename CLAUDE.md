@@ -402,7 +402,9 @@ after any change.
 
 `tests/test_screens.py` compares every screen pixel for pixel (by hash) with
 recorded pictures, so a refactor that changes what is drawn fails. The pictures
-are kept per pygame version; on a new machine or pygame they are skipped until
+are kept per pygame, SDL, and SDL_ttf version and platform (the Pi draws text
+slightly differently from a laptop with the same pygame); on a new machine they are
+skipped until
 recorded with `DESK_UPDATE_GOLDEN=1 python3 -m pytest tests/test_screens.py` on a
 known-good commit. `DESK_SAVE_SCREENS=<folder>` saves them all as PNGs to look at.
 

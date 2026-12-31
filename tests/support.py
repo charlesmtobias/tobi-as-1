@@ -270,7 +270,19 @@ def fake_files(monkeypatch, files):
 # Screen snapshots
 # --------------------------------------------------------------------------
 GOLDEN_DIR = os.path.join(TESTS, "golden")
-GOLDEN_FILE = os.path.join(GOLDEN_DIR, "screens-pygame-%s.json" % pygame.version.ver)
+
+def _render_key():
+    """What decides the exact pixels: pygame, the SDL and SDL_ttf it is built
+    with, and the platform. The same pygame version draws text differently with
+    another SDL_ttf (the Pi's pygame uses Debian's libraries, not the wheel's)."""
+    import pygame.font
+    dotted = lambda version: ".".join(str(part) for part in version)
+    return "pygame-%s-sdl-%s-ttf-%s-%s" % (pygame.version.ver, dotted(pygame.get_sdl_version()),
+                                           dotted(pygame.font.get_sdl_ttf_version()), sys.platform)
+
+
+RENDER_KEY = _render_key()
+GOLDEN_FILE = os.path.join(GOLDEN_DIR, "screens-%s.json" % RENDER_KEY)
 FAILURES_DIR = os.path.join(GOLDEN_DIR, "_failures")
 UPDATE = bool(os.environ.get("DESK_UPDATE_GOLDEN"))
 
@@ -278,8 +290,8 @@ UPDATE = bool(os.environ.get("DESK_UPDATE_GOLDEN"))
 class Golden:
     """Compares rendered screens with recorded fingerprints.
 
-    The fingerprints are SHA-256 hashes of the pixels, kept per pygame version
-    (drawing can differ slightly between versions). Record them on a known-good
+    The fingerprints are SHA-256 hashes of the pixels, kept per RENDER_KEY
+    (drawing differs slightly between pygame, SDL and SDL_ttf builds). Record them on a known-good
     commit with DESK_UPDATE_GOLDEN=1. A mismatch saves the new picture in
     tests/golden/_failures/ so it can be looked at. DESK_SAVE_SCREENS=<folder>
     saves every screen there as a PNG.
@@ -303,8 +315,8 @@ class Golden:
             self.updated[name] = digest
             return
         if name not in self.recorded:
-            pytest.skip("no recorded screen %r for pygame %s (record with DESK_UPDATE_GOLDEN=1)"
-                        % (name, pygame.version.ver))
+            pytest.skip("no recorded screen %r for %s (record with DESK_UPDATE_GOLDEN=1)"
+                        % (name, RENDER_KEY))
         if self.recorded[name] != digest:
             os.makedirs(FAILURES_DIR, exist_ok=True)
             path = os.path.join(FAILURES_DIR, name + ".png")
