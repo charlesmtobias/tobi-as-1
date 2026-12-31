@@ -33,7 +33,7 @@ each, so the device's Status app can show it:
 Setup:
   1. Copy this file to your home folder.
   2. Create ~/.desk_status.json:
-         {"host": "tobi-desk.local", "port": 8765, "token": "<password>"}
+         {"host": "tobi-as-1.local", "port": 8765, "token": "<password>"}
      The password is in state/token.txt on the device (printed path when
      status_server.py starts). Use the device's IP address instead of the
      .local name if the name does not resolve on your network.
@@ -54,6 +54,7 @@ This script must never get in Claude Code's way, so:
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -115,6 +116,25 @@ def post(config, path, data):
     return call(config, path, data) is not None
 
 
+def ipv4_base(config):
+    """The device's address with its name looked up as IPv4, worked out once.
+
+    A .local name also has IPv6 addresses, listed first, but the receiver listens
+    on IPv4 only, and Windows takes about two seconds to give up on each refused
+    IPv6 address: longer than TIMEOUT. Asking for IPv4 alone avoids that. It runs
+    inside the timed thread below, since looking up a name that is not on this
+    network (away from home) can take several seconds.
+    """
+    if "base_v4" not in config:
+        port = int(config.get("port", 8765))
+        try:
+            address = socket.getaddrinfo(config["host"], port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+        except Exception:
+            address = config["host"]
+        config["base_v4"] = "http://%s:%d" % (address, port)
+    return config["base_v4"]
+
+
 def call(config, path, data=None):
     """POST data (or GET, with no data) to the device. Returns the reply's JSON
     ({} if it has none), or None on failure, after which it backs off a while."""
@@ -124,7 +144,7 @@ def call(config, path, data=None):
     def send():
         try:
             request = urllib.request.Request(
-                config["base"] + path, data=body, method="GET" if body is None else "POST",
+                ipv4_base(config) + path, data=body, method="GET" if body is None else "POST",
                 headers={"Content-Type": "application/json", "X-Desk-Token": config["token"]})
             with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
                 result["ok"] = response.status == 200

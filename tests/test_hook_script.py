@@ -225,3 +225,34 @@ def test_permission_unanswered_or_turned_off(receiver):
     proc = ask(receiver(approve_seconds=0), session="s8")
     out, _ = proc.communicate(timeout=30)
     assert out == b"" and ss.read_permissions() == [] and ss.read_sessions()["s8"]["state"] == "needs_you"
+
+
+def test_device_name_is_looked_up_as_ipv4_once(hook, monkeypatch):
+    asked = []
+
+    def getaddrinfo(host, port, family=0, kind=0):
+        asked.append((host, family))
+        return [(family, kind, 6, "", ("192.0.2.7", port))]
+    monkeypatch.setattr(hook.socket, "getaddrinfo", getaddrinfo)
+    config = {"host": "desk.local", "port": 8765}
+    assert hook.ipv4_base(config) == "http://192.0.2.7:8765"
+    assert hook.ipv4_base(config) == "http://192.0.2.7:8765"
+    assert asked == [("desk.local", hook.socket.AF_INET)]         # IPv4 only, and only once
+    monkeypatch.setattr(hook.socket, "getaddrinfo", lambda *a: (_ for _ in ()).throw(OSError("no such name")))
+    assert hook.ipv4_base({"host": "away.local"}) == "http://away.local:8765"   # left to urllib
+
+
+def test_a_slow_name_lookup_does_not_hold_claude_up(tmp_path, monkeypatch):
+    """Away from home the device's name can take seconds to fail; the hook still
+    gives up within about TIMEOUT, then backs off."""
+    import importlib.util
+    import time
+    spec = importlib.util.spec_from_file_location("claude_status_hook_slow", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "BACKOFF_FILE", str(tmp_path / "backoff"))
+    monkeypatch.setattr(module.socket, "getaddrinfo", lambda *a: time.sleep(5))
+    started = time.time()
+    assert module.post({"host": "desk.local", "port": 9, "token": "pw"}, "/event", {"state": "idle"}) is False
+    assert time.time() - started < module.TIMEOUT + 1
+    assert (tmp_path / "backoff").exists()
