@@ -1,0 +1,221 @@
+import pygame
+import pytest
+
+import timekeeping as tk
+from support import ScriptedControls, app_attr, freeze_time, key, keyup, load_app, recorder, run_main
+
+
+@pytest.fixture
+def clock_mod():
+    return load_app("clock")
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    rings = []
+    monkeypatch.setattr(tk, "play_alarm", lambda: rings.append(1))
+    t = freeze_time(monkeypatch)
+    t.rings = rings
+    return t
+
+
+@pytest.fixture
+def app(clock_mod, screen, fake):
+    return clock_mod.ClockApp(screen)
+
+
+def saved():
+    return tk.load_clock()
+
+
+def taps_of(app, kind, now):
+    app.draw(now)
+    return [(rect, value) for rect, (k, value) in app.taps if k == kind]
+
+
+def test_tabs_wrap_and_are_saved(app):
+    assert app.tab == 0
+    app.act("LEFT")
+    assert app.tab == 3 and saved()["tab"] == 3
+    app.act("RIGHT")
+    app.act("RIGHT")
+    assert app.tab == 1 and saved()["tab"] == 1
+
+
+def test_tab_restored_from_saved_state(clock_mod, screen, fake):
+    data = tk.load_clock()
+    data["tab"] = 2
+    tk.save_clock(data)
+    assert clock_mod.ClockApp(screen).tab == 2
+
+
+def test_stopwatch(app, fake):
+    app.act("A")
+    assert saved()["stopwatch"]["running"]
+    fake.advance(3)
+    app.act("B")                                   # lap
+    fake.advance(2)
+    app.act("A")                                   # stop
+    sw = saved()["stopwatch"]
+    assert sw["laps"] == [3.0] and sw["elapsed"] == 5.0 and not sw["running"]
+    app.act("UP")                                  # nothing
+    app.act("B")                                   # reset
+    assert saved()["stopwatch"] == tk.sw_new()
+
+
+def test_timer_adjust_start_pause_reset(app, fake):
+    app.act("RIGHT")
+    app.act("UP")
+    assert saved()["timer"]["length"] == 6 * 60
+    for _ in range(10):
+        app.act("DOWN")
+    assert saved()["timer"]["length"] == 60                  # at least 1 minute
+    app.adjust_timer(500)
+    assert saved()["timer"]["length"] == 180 * 60            # at most 3 hours
+    app.set_timer_minutes(10)
+    app.act("A")
+    assert tk.cd_state(saved()["timer"], fake.now) == "running"
+    app.act("UP")                                            # can't change while running
+    app.set_timer_minutes(1)
+    assert saved()["timer"]["length"] == 600
+    fake.advance(60)
+    app.act("A")
+    assert tk.cd_state(saved()["timer"], fake.now) == "paused"
+    app.act("B")
+    assert tk.cd_state(saved()["timer"], fake.now) == "idle"
+
+
+def test_timer_rings_jumps_tab_and_dismisses(app, fake):
+    app.act("RIGHT")
+    app.set_timer_minutes(1)
+    app.act("A")
+    app.act("RIGHT")                                         # go to Pomodoro
+    fake.advance(61)
+    app.update(ScriptedControls(), fake.now)
+    assert app.tab == 1 and fake.rings == [1]
+    fake.advance(1)
+    app.update(ScriptedControls(), fake.now)
+    assert fake.rings == [1]
+    fake.advance(2.5)
+    app.update(ScriptedControls(), fake.now)
+    assert fake.rings == [1, 1]
+    app.act("LEFT")                                          # not A/B: changes tab, still ringing
+    assert app.tab == 0
+    app.act("B")                                             # silences rather than resetting stopwatch
+    assert tk.ringing(saved(), fake.now) == []
+    assert app.tab == 0
+
+
+def test_hold_to_repeat(app, fake):
+    app.act("RIGHT")
+    held = ScriptedControls(held={"UP"})
+    app.update(held, fake.now)
+    fake.advance(0.6)
+    app.update(held, fake.now)
+    assert saved()["timer"]["length"] == 6 * 60
+    fake.advance(0.05)
+    app.update(held, fake.now)                               # too soon to repeat
+    assert saved()["timer"]["length"] == 6 * 60
+    fake.advance(1.5)
+    app.update(held, fake.now)                               # held over 2 s: 5 minutes at a time
+    assert saved()["timer"]["length"] == 11 * 60
+    app.update(ScriptedControls(), fake.now)
+    assert app.hold == {}
+
+
+def test_pomodoro(app, fake):
+    app.tab = 2
+    app.act("A")
+    assert tk.cd_state(saved()["pomodoro"]["cd"], fake.now) == "running"
+    app.act("UP")
+    assert app.message == "Pause first to reset"
+    app.act("A")
+    app.act("B")
+    assert saved()["pomodoro"]["phase"] == "short"
+    app.act("UP")
+    assert saved()["pomodoro"] == tk.pomo_new()
+    app.act("DOWN")
+    assert app.message == ""
+
+
+def test_world_clock_picker(app):
+    app.tab = 3
+    app.act("UP")                                            # nothing on this tab
+    app.act("A")
+    assert app.mode == "pick" and app.pick_sel == 0
+    app.act("A")                                             # Eastern Time is in the default list
+    assert "America/New_York" not in saved()["world"]
+    app.act("A")
+    assert saved()["world"][-1] == "America/New_York"
+    app.act("DOWN")
+    app.act("A")                                             # now 5 cities
+    app.act("UP")
+    app.act("UP")
+    app.act("A")
+    assert app.message == "Up to 5 cities"
+    assert len(saved()["world"]) == 5
+    app.act("B")
+    assert app.mode == "main"
+
+
+def test_taps(app, fake):
+    rect = [r for r, v in taps_of(app, "tab", fake.now) if v == 1][0]
+    app.tap(rect.center)
+    assert app.tab == 1
+    rect = [r for r, v in taps_of(app, "preset", fake.now) if v == 15][0]
+    app.tap(rect.center)
+    assert saved()["timer"]["length"] == 15 * 60
+    rect = [r for r, v in taps_of(app, "step", fake.now) if v == 1][0]
+    app.tap(rect.center)
+    assert saved()["timer"]["length"] == 16 * 60
+    rect = [r for r, v in taps_of(app, "act", fake.now) if v == "A"][0]
+    app.tap(rect.center)
+    assert tk.cd_state(saved()["timer"], fake.now) == "running"
+    app.tab = 3
+    rect = [r for r, v in taps_of(app, "act", fake.now) if v == "A"][0]
+    app.tap(rect.center)
+    assert app.mode == "pick"
+    rect, index = taps_of(app, "pick", fake.now)[1]
+    app.tap(rect.center)
+    assert app.pick_sel == index
+    rect = [r for r, v in taps_of(app, "tab", fake.now) if v == 0][0]
+    app.tap(rect.center)
+    assert app.mode == "main" and app.tab == 0
+    app.tap((-5, -5))
+
+
+def test_draw_every_tab_and_state(app, fake):
+    for tab in range(4):
+        app.tab = tab
+        app.draw(fake.now)
+    app.tab = 1
+    app.act("A")
+    app.draw(fake.now)
+    fake.advance(10_000)
+    app.draw(fake.now)
+
+
+def test_main_loop_keys(clock_mod, monkeypatch):
+    acts = recorder(monkeypatch, clock_mod.ClockApp, "act")
+    script = [
+        (["SELECT", "TALK"], []),
+        ([], [key(pygame.K_RIGHT), key(pygame.K_UP), key(pygame.K_UP), key(pygame.K_DOWN)]),
+        ([], [key(pygame.K_SPACE), key(pygame.K_SPACE), keyup(pygame.K_SPACE), key(pygame.K_SPACE)]),
+        ([], [key(pygame.K_RETURN), key(pygame.K_BACKSPACE), key(pygame.K_LCTRL), key(pygame.K_LEFT)]),
+        ([], [key(pygame.K_a), key(pygame.K_ESCAPE), key(pygame.K_LEFT)]),
+    ]
+    fake = freeze_time(monkeypatch)
+    monkeypatch.setattr(tk, "play_alarm", lambda: None)
+    made, clock = run_main(monkeypatch, clock_mod, script, fake_time=fake)
+    # A repeated key (KEYDOWN again with no KEYUP between) is ignored, except UP and
+    # DOWN: the second SPACE and the last LEFT are dropped. Keys after ESC in the
+    # same frame are still handled.
+    assert acts == ["A", "TALK", "RIGHT", "UP", "UP", "DOWN", "A", "A", "A", "B", "B", "LEFT"]
+    assert made[0].closed
+
+
+def test_main_loop_frame_rate(clock_mod, monkeypatch):
+    fake = freeze_time(monkeypatch)
+    script = [([], []), (["A"], []), ([], []), (["RIGHT"], []), ([], [])]
+    made, clock = run_main(monkeypatch, clock_mod, script, fake_time=fake)
+    assert clock.ticks[:5] == [10, 30, 30, 10, 10]
