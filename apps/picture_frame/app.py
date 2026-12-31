@@ -22,6 +22,7 @@ blurred sides instead of black bars.
 """
 
 NAME = "Picture Frame"
+ORDER = 4                       # place on the home screen
 
 import os
 import queue

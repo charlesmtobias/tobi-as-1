@@ -13,6 +13,7 @@ Everything is drawn with pygame.draw, and sounds are generated in code.
 """
 
 NAME = "Asteroids"
+ORDER = 3                       # place on the home screen
 
 import json
 import math

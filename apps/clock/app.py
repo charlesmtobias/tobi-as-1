@@ -15,6 +15,7 @@ finished timer rings and switches to its tab. Press A or B to silence it.
 """
 
 NAME = "Clock"
+ORDER = 5                       # place on the home screen
 
 import math
 import time

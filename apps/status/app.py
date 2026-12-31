@@ -20,7 +20,8 @@ Pro, Max, and Ultra plans.
 Try it without any hooks:  DESK_STATUS_DEMO=1 python3 apps/status/app.py
 """
 
-NAME = "Status"
+NAME = "Claude"
+ORDER = 2                       # place on the home screen
 
 import datetime
 import math
@@ -246,7 +247,7 @@ def render(screen, fonts, sessions, chime_on, now, usage=None):
 # Main loop
 # --------------------------------------------------------------------------
 def main():
-    screen = hardware.open_screen("Status")
+    screen = hardware.open_screen("Claude")
     controls = hardware.Controls()
     fonts = make_fonts(screen.get_height())
     demo = bool(os.environ.get("DESK_STATUS_DEMO"))

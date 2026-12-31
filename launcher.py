@@ -63,10 +63,10 @@ os.environ.setdefault("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0")
 # An app can override these with ICON and ICON_COLOR in its own file.
 # Colors are named, not copied, so they follow light and dark mode (GRAPHITE changes).
 BUILTIN_ICONS = {
-    "status":    ("status", "ORANGE"),
+    "status":    ("claude", "ORANGE"),
     "settings":  ("settings", "GRAY"),
-    "hello":     ("hello", "BLUE"),
-    "asteroids": ("asteroids", "GRAPHITE"),
+    "hello":     ("globe", "BLUE"),
+    "asteroids": ("asteroids", "BLACK"),
     "clock":     ("clock", "RED"),
     "notes":     ("notes", "YELLOW"),
     "picture_frame": ("photos", "GREEN"),
@@ -108,8 +108,21 @@ def _read_meta(path, folder):
     return name, glyph or "letter", color
 
 
+def _read_order(path):
+    """ORDER = <number> from the top of app.py (its place on the home screen),
+    or None if it has none."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            head = f.read(4000)
+    except OSError:
+        return None
+    match = re.search(r"^ORDER\s*=\s*(\d+)", head, re.MULTILINE)
+    return int(match.group(1)) if match else None
+
+
 def discover_apps():
-    """Return a list of {"name", "path", "dir", "glyph", "color"} for each app."""
+    """Return a list of {"name", "path", "dir", "glyph", "color"} for each app.
+    Apps with an ORDER come first, in that order; the rest follow by name."""
     apps = []
     if not os.path.isdir(APPS_DIR):
         return apps
@@ -119,8 +132,9 @@ def discover_apps():
             name, glyph, color = _read_meta(path, folder)
             image = os.path.join(os.path.dirname(path), "icon.png")
             apps.append({"name": name, "path": path, "dir": os.path.dirname(path),
-                         "glyph": glyph, "color": color,
+                         "glyph": glyph, "color": color, "order": _read_order(path),
                          "image": image if os.path.isfile(image) else None})
+    apps.sort(key=lambda a: (a["order"] is None, a["order"] or 0, a["name"].lower()))
     return apps
 
 

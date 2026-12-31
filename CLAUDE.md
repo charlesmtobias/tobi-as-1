@@ -209,9 +209,14 @@ chooses its icon with two optional lines near the top of its `app.py`:
 
 ```python
 NAME = "My Game"
-ICON = "game"              # status, settings, hello, asteroids, clock, notes, photos, game
+ICON = "game"              # claude, globe, settings, asteroids, clock, notes, photos, game
 ICON_COLOR = "#FF9500"     # optional
+ORDER = 7                  # optional: its place on the home screen
 ```
+
+Apps with an `ORDER` come first, lowest number first (Hello World 1, Claude 2,
+Asteroids 3, Picture Frame 4, Clock 5, Settings 6); apps without one follow,
+sorted by name. Icons are flat: one tile color and a white symbol.
 
 With no `ICON`, the app gets a colored tile with the first letter of its name,
 and a color is chosen for it automatically. Icons are drawn in code by default.

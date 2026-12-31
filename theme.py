@@ -65,7 +65,7 @@ TEXT_ON_ACCENT = (255, 255, 255)
 # Bright colors, the same in both modes.
 ACCENT = (27, 71, 147)
 BLUE = ACCENT
-GREEN = (11, 218, 81)
+GREEN = (14, 186, 72)                # candy apple green
 ORANGE = (217, 119, 87)
 RED = (193, 46, 31)
 PURPLE = (175, 82, 222)
@@ -74,6 +74,7 @@ INDIGO = (88, 86, 214)
 PINK = (255, 45, 85)
 YELLOW = (244, 238, 42)
 GRAY = (142, 142, 147)
+BLACK = (0, 0, 0)
 PALETTE = [BLUE, GREEN, ORANGE, PURPLE, TEAL, PINK, INDIGO, RED]   # default tile colors
 
 BLUR = 16                           # shadow softness in pixels
@@ -165,8 +166,10 @@ def _round_and_shrink(tile, size):
 
 
 def make_icon(size, base, glyph, letter="?"):
-    """A rounded-square app icon with a gradient and a white glyph."""
-    tile = _gradient_tile(size * 2, base)
+    """A rounded-square app icon with a gradient and a glyph. It is drawn at four
+    times the size and shrunk, which smooths the edges (pygame draws without
+    anti-aliasing)."""
+    tile = _gradient_tile(size * 4, base)
     draw_glyph(tile, glyph, base, letter)
     return _round_and_shrink(tile, size)
 
@@ -208,59 +211,106 @@ def make_ring(size, color=ACCENT, width=5, pad=10):
     return pygame.transform.smoothscale(big, (total, total))
 
 
+def _masked_circle(surface, center, radius, draw):
+    """Run draw(layer) on a clear layer, keep only what falls inside the circle,
+    and put it on surface (for a globe whose continents stop at its edge)."""
+    layer = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+    draw(layer)
+    mask = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+    pygame.draw.circle(mask, (255, 255, 255, 255), center, radius)
+    layer.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    surface.blit(layer, (0, 0))
+
+
+def _outline(surface, color, points, width):
+    """A closed outline with rounded corners (pygame's thick lines have gaps at joins)."""
+    pygame.draw.lines(surface, color, True, points, width)
+    for point in points:
+        pygame.draw.circle(surface, color, point, max(1, width // 2))
+
+
 def draw_glyph(surface, name, bg, letter="?"):
-    """Draw a white symbol centered on a square surface. bg is the tile color,
-    used for the 'holes' in some symbols."""
+    """Draw an app symbol centered on a square surface, in a 100 x 100 grid of
+    units (u). bg is the tile color, used for the 'holes' in some symbols."""
     S = surface.get_width()
     u = S / 100.0
     cx = cy = S // 2
     white = (255, 255, 255)
     hole = _mix(bg, white, 0.06)
+    line = max(2, int(2.6 * u))                     # the thin line used across the icons
 
     def P(x, y):
         return (int(x * u), int(y * u))
 
-    if name == "status":
-        pygame.draw.circle(surface, white, (cx, cy), int(31 * u), int(7 * u))
-        pygame.draw.circle(surface, white, (cx, cy), int(12 * u))
-    elif name == "settings":
-        for i in range(8):
-            a = math.radians(i * 45)
-            pts = []
-            for radius, spread in ((22, -11), (32, -7), (32, 7), (22, 11)):
-                ang = a + math.radians(spread)
-                pts.append((cx + radius * u * math.cos(ang), cy + radius * u * math.sin(ang)))
+    if name in ("claude", "status"):                # the Claude spark
+        lengths = (33, 25, 30, 27, 34, 24, 31, 28, 33, 26, 30, 25)
+        for i, length in enumerate(lengths):
+            a = math.radians(i * 30 - 90 + (4 if i % 2 else 0))
+            side = a + math.pi / 2
+            base_w, tip_w = 4.2 * u, 2.4 * u
+            tip = (cx + length * u * math.cos(a), cy + length * u * math.sin(a))
+            root = (cx + 3 * u * math.cos(a), cy + 3 * u * math.sin(a))
+            pts = [(root[0] + base_w * math.cos(side), root[1] + base_w * math.sin(side)),
+                   (tip[0] + tip_w * math.cos(side), tip[1] + tip_w * math.sin(side)),
+                   (tip[0] - tip_w * math.cos(side), tip[1] - tip_w * math.sin(side)),
+                   (root[0] - base_w * math.cos(side), root[1] - base_w * math.sin(side))]
             pygame.draw.polygon(surface, white, pts)
-        pygame.draw.circle(surface, white, (cx, cy), int(25 * u))
-        pygame.draw.circle(surface, hole, (cx, cy), int(11 * u))
-    elif name == "hello":
-        pygame.draw.circle(surface, white, (cx, cy), int(32 * u), int(6 * u))
-        for dx in (-11, 11):
-            pygame.draw.circle(surface, white, (cx + int(dx * u), cy - int(8 * u)), int(4.5 * u))
-        smile = pygame.Rect(cx - int(17 * u), cy - int(15 * u), int(34 * u), int(34 * u))
-        pygame.draw.arc(surface, white, smile, math.radians(200), math.radians(340), int(5 * u))
-    elif name == "asteroids":
-        width = max(2, int(4 * u))
-        ship = [P(36, 16), P(22, 52), P(36, 45), P(50, 52)]
-        rock = [P(50, 72), P(56, 58), P(70, 54), P(82, 62), P(84, 76), P(70, 86), P(56, 82)]
-        pygame.draw.lines(surface, white, True, ship, width)
-        pygame.draw.lines(surface, white, True, rock, width)
-    elif name == "clock":
-        pygame.draw.circle(surface, white, (cx, cy), int(32 * u), int(6 * u))
-        for tip in ((50, 27), (65, 54)):
-            pygame.draw.line(surface, white, (cx, cy), P(*tip), int(6 * u))
-            pygame.draw.circle(surface, white, P(*tip), int(3 * u))
-        pygame.draw.circle(surface, white, (cx, cy), int(4 * u))
+            pygame.draw.circle(surface, white, (int(tip[0]), int(tip[1])), int(tip_w))
+        pygame.draw.circle(surface, white, (cx, cy), int(7 * u))
+    elif name == "settings":                        # a gear with even teeth and a hole
+        teeth, outer, root = 8, 33, 25
+        pts = []
+        for i in range(teeth):
+            a = i * 360 / teeth
+            for angle, radius in ((a - 15, root), (a - 9, outer), (a + 9, outer), (a + 15, root)):
+                r = math.radians(angle)
+                pts.append((cx + radius * u * math.cos(r), cy + radius * u * math.sin(r)))
+        pygame.draw.polygon(surface, white, pts)
+        pygame.draw.circle(surface, white, (cx, cy), int(root * u))
+        pygame.draw.circle(surface, hole, (cx, cy), int(10 * u))
+    elif name in ("globe", "hello"):                # a flat globe: white land inside a white ring
+        radius = int(33 * u)
+
+        def paint(layer):
+            for shape in ([(24, 30), (33, 23), (45, 24), (50, 30), (45, 35), (42, 43), (36, 47), (30, 42), (25, 37)],
+                          [(40, 52), (47, 51), (51, 57), (48, 66), (43, 77), (39, 69), (38, 60)],
+                          [(56, 27), (64, 25), (71, 29), (67, 35), (60, 36), (58, 40), (63, 43), (69, 46),
+                           (71, 55), (67, 64), (62, 72), (58, 66), (56, 56), (54, 48), (55, 40)],
+                          [(71, 29), (80, 31), (85, 39), (79, 44), (72, 40)],
+                          [(70, 64), (77, 62), (81, 68), (74, 72), (69, 69)]):
+                pygame.draw.polygon(layer, white, [P(x, y) for x, y in shape])
+        _masked_circle(surface, (cx, cy), radius, paint)
+        pygame.draw.circle(surface, white, (cx, cy), radius, line)
+    elif name == "asteroids":                       # thin white vector lines on black
+        _outline(surface, white, [P(32, 30), P(21, 60), P(32, 53), P(43, 60)], line)
+        rock = [(66, 47), (75, 51), (83, 49), (86, 60), (81, 70), (84, 78), (72, 84), (62, 80), (54, 74), (57, 62), (54, 54)]
+        _outline(surface, white, [P(x, y) for x, y in rock], line)
+        small = [(66, 18), (73, 17), (78, 23), (76, 30), (69, 33), (63, 28)]
+        _outline(surface, white, [P(x, y) for x, y in small], line)
+        for x, y in ((32, 21), (32, 13)):
+            pygame.draw.circle(surface, white, P(x, y), max(2, int(1.8 * u)))
+    elif name == "clock":                           # a white ring, four ticks, two hands
+        pygame.draw.circle(surface, white, (cx, cy), int(33 * u), line)
+        for i in range(4):
+            a = math.radians(i * 90)
+            pygame.draw.line(surface, white, (cx + 24 * u * math.sin(a), cy - 24 * u * math.cos(a)),
+                             (cx + 28 * u * math.sin(a), cy - 28 * u * math.cos(a)), line)
+        for angle, length in ((-60, 14), (60, 21)):                           # 10:10
+            a = math.radians(angle)
+            tip = (cx + length * u * math.sin(a), cy - length * u * math.cos(a))
+            pygame.draw.line(surface, white, (cx, cy), tip, line)
+            pygame.draw.circle(surface, white, (int(tip[0]), int(tip[1])), line // 2)
+        pygame.draw.circle(surface, white, (cx, cy), int(3 * u))
     elif name == "notes":
         page = pygame.Rect(int(24 * u), int(16 * u), int(52 * u), int(68 * u))
         pygame.draw.rect(surface, white, page, border_radius=int(8 * u))
         for y in (36, 50, 64):
-            pygame.draw.line(surface, hole, P(34, y), P(66, y), int(5 * u))
-    elif name == "photos":
-        frame = pygame.Rect(int(16 * u), int(24 * u), int(68 * u), int(52 * u))
-        pygame.draw.rect(surface, white, frame, width=int(6 * u), border_radius=int(9 * u))
-        pygame.draw.circle(surface, white, P(36, 41), int(6 * u))
-        pygame.draw.polygon(surface, white, [P(26, 66), P(43, 48), P(54, 59), P(64, 50), P(75, 66)])
+            pygame.draw.line(surface, hole, P(34, y), P(66, y), line)
+    elif name == "photos":                          # a white frame with a sun and mountains
+        frame = pygame.Rect(int(17 * u), int(24 * u), int(66 * u), int(52 * u))
+        pygame.draw.rect(surface, white, frame, width=line, border_radius=int(7 * u))
+        pygame.draw.circle(surface, white, P(64, 39), int(5.5 * u))
+        pygame.draw.polygon(surface, white, [P(25, 68), P(41, 47), P(51, 59), P(60, 51), P(75, 68)])
     elif name == "game":
         body = pygame.Rect(int(12 * u), int(30 * u), int(76 * u), int(42 * u))
         pygame.draw.rect(surface, white, body, border_radius=int(21 * u))

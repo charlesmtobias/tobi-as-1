@@ -17,12 +17,12 @@ from support import APPS, click, freeze_time, key, release, run_main, FakeTime
 def test_real_apps_are_found_with_their_names_and_icons():
     found = [(a["name"], a["glyph"], os.path.basename(a["dir"])) for a in launcher.discover_apps()]
     assert found == [
+        ("Hello World", "globe", "hello"),
+        ("Claude", "claude", "status"),
         ("Asteroids", "asteroids", "asteroids"),
-        ("Clock", "clock", "clock"),
-        ("Hello", "hello", "hello"),
         ("Picture Frame", "photos", "picture_frame"),
+        ("Clock", "clock", "clock"),
         ("Settings", "settings", "settings"),
-        ("Status", "status", "status"),
     ]
 
 
@@ -213,7 +213,7 @@ def test_main_keys_launch_and_escape(monkeypatch, launched):
     script = [([], [key(pygame.K_RIGHT)]), ([], [key(pygame.K_RETURN)])]
     made, clock = run_main(monkeypatch, launcher, script, fake_time=fake,
                            controls_list=[[([], [key(pygame.K_ESCAPE)])]])
-    assert calls == ["Clock"]
+    assert calls == ["Claude"]
     assert made[0].kwargs == {"home": False}
     assert made[0].closed                       # handed over before the app ran
     assert len(made) == 2 and made[1].kwargs == {"home": False}
@@ -226,12 +226,12 @@ def test_main_controls_launch(monkeypatch, launched):
     fake = freeze_time(monkeypatch)
     script = [(["DOWN"], []), (["LEFT"], []), (["GREEN"], [])]
     run_main(monkeypatch, launcher, script, fake_time=fake)
-    assert calls == ["Status"]
+    assert calls == ["Settings"]
 
 
 def test_main_select_launch_and_error_message(monkeypatch, launched):
     calls, errors = launched
-    errors["Asteroids"] = "ValueError: boom"
+    errors["Hello World"] = "ValueError: boom"
     fake = freeze_time(monkeypatch)
     seen = {}
     real_draw = launcher.Home.draw
@@ -243,8 +243,8 @@ def test_main_select_launch_and_error_message(monkeypatch, launched):
     run_main(monkeypatch, launcher, [(["HOME"], [])], fake_time=fake, controls_list=[[([], [])]])
     assert calls == []                                      # HOME does nothing at home
     run_main(monkeypatch, launcher, [(["GREEN"], [])], fake_time=fake, controls_list=[[([], [])]])
-    assert calls == ["Asteroids"]
-    assert seen["message"][0] == "Asteroids: ValueError: boom"
+    assert calls == ["Hello World"]
+    assert seen["message"][0] == "Hello World: ValueError: boom"
 
 
 def test_main_ignores_presses_just_after_an_app(monkeypatch, launched):
@@ -252,7 +252,7 @@ def test_main_ignores_presses_just_after_an_app(monkeypatch, launched):
     fake = freeze_time(monkeypatch)
     after = [(["GREEN"], [])] + [([], [])] * 9 + [(["GREEN"], [])]      # 10 frames at 15 fps is 0.67 s
     run_main(monkeypatch, launcher, [(["GREEN"], [])], fake_time=fake, controls_list=[after])
-    assert calls == ["Asteroids", "Asteroids"]
+    assert calls == ["Hello World", "Hello World"]
 
 
 def test_main_ignores_presses_within_half_a_second(monkeypatch, launched):
@@ -260,7 +260,7 @@ def test_main_ignores_presses_within_half_a_second(monkeypatch, launched):
     fake = freeze_time(monkeypatch)
     after = [(["GREEN"], [])] + [([], [])] * 5 + [(["GREEN"], [])]       # 6 frames: 0.4 s
     run_main(monkeypatch, launcher, [(["GREEN"], [])], fake_time=fake, controls_list=[after])
-    assert calls == ["Asteroids"]
+    assert calls == ["Hello World"]
 
 
 def test_main_tap_launches(monkeypatch, launched, screen):
@@ -273,7 +273,7 @@ def test_main_tap_launches(monkeypatch, launched, screen):
     assert calls == []                                      # the touch alone opens nothing
     run_main(monkeypatch, launcher, [([], []), ([], [click(rect.center)]), ([], [release(rect.center)])],
              fake_time=fake)
-    assert calls == ["Settings"]                            # it opens when the finger lifts
+    assert calls == ["Clock"]                            # it opens when the finger lifts
     right_click = [([], []), ([], [click(rect.center, button=3), release(rect.center, button=3)])]
     calls.clear()
     run_main(monkeypatch, launcher, right_click, fake_time=fake)
@@ -285,12 +285,12 @@ def test_main_tap_must_lift_on_the_same_icon(monkeypatch, launched, screen):
     fake = freeze_time(monkeypatch)
     home = launcher.Home(screen)
     home.draw()
-    settings = [r for r, i in home.taps if i == 4][0]
+    clock = [r for r, i in home.taps if i == 4][0]
     other = [r for r, i in home.taps if i == 3][0]
-    slid = [([], []), ([], [click(settings.center)]), ([], [release(other.center)])]
+    slid = [([], []), ([], [click(clock.center)]), ([], [release(other.center)])]
     run_main(monkeypatch, launcher, slid, fake_time=fake)
     assert calls == []
-    lifted_only = [([], []), ([], [release(settings.center)])]   # e.g. a finger lifted after an app closed
+    lifted_only = [([], []), ([], [release(clock.center)])]   # e.g. a finger lifted after an app closed
     run_main(monkeypatch, launcher, lifted_only, fake_time=fake)
     assert calls == []
 
@@ -320,7 +320,7 @@ def test_main_alarm_swallows_presses(monkeypatch, launched):
     script = [([], []), ([], [key(pygame.K_RIGHT)]), ([], [key(pygame.K_RETURN)]), ([], []),
               ([], [key(pygame.K_RETURN)])]
     run_main(monkeypatch, launcher, script, fake_time=fake)
-    assert calls == ["Asteroids"]                           # RIGHT was swallowed, first RETURN dismissed
+    assert calls == ["Hello World"]                           # RIGHT was swallowed, first RETURN dismissed
     assert tk.cd_state(tk.load_clock()["timer"], fake.now) == "idle"
 
 

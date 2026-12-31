@@ -25,6 +25,7 @@ The app is split over a few files in this folder:
 """
 
 NAME = "Settings"
+ORDER = 6                       # place on the home screen
 
 import pygame
 

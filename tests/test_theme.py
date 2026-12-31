@@ -72,7 +72,7 @@ def test_shadow_size_and_cache():
     assert theme.shadow(50, 40, 10) is s
 
 
-@pytest.mark.parametrize("glyph", ["status", "settings", "hello", "asteroids", "clock", "notes",
+@pytest.mark.parametrize("glyph", ["claude", "status", "globe", "settings", "hello", "asteroids", "clock", "notes",
                                    "photos", "game", "letter"])
 def test_make_icon(glyph):
     icon = theme.make_icon(64, theme.BLUE, glyph, "Q")

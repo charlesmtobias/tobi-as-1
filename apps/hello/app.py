@@ -22,7 +22,8 @@ Conventions an app follows:
   * On a laptop (no GPIO), ESC quits.
 """
 
-NAME = "Hello"
+NAME = "Hello World"
+ORDER = 1                       # place on the home screen
 
 import math
 import os
@@ -220,7 +221,7 @@ class SoundTest:
 
 
 def main():
-    screen = hardware.open_screen("Hello")
+    screen = hardware.open_screen("Hello World")
     controls = hardware.Controls()
     clock = pygame.time.Clock()
 
@@ -256,7 +257,7 @@ def main():
             sound.update(now)
 
             screen.blit(background, (0, 0))
-            screen.blit(big.render("Hello", True, theme.TEXT), (int(w * 0.05), int(h * 0.05)))
+            screen.blit(big.render("Hello World", True, theme.TEXT), (int(w * 0.05), int(h * 0.05)))
             touch = "Touch: %d, %d" % last_touch if last_touch else "Touch: tap the screen"
             touch_image = small.render(touch, True, theme.DIM)
             screen.blit(touch_image, (int(w * 0.95) - touch_image.get_width(),
