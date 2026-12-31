@@ -121,7 +121,9 @@ apps/status/        the Claude status display
 apps/settings/      device info, brightness, time and clock, restart and shut down
 apps/clock/         stopwatch, timer, pomodoro, world clock
 apps/picture_frame/ photo slideshow or a single full-screen photo
+apps/notes/         voice memos: hold YELLOW to record, GREEN to play, RED to delete
 pictures/           the photos the Picture Frame shows (not in git)
+notes/              the voice memos Notes records (not in git)
 status_server.py    background receiver for status messages (see below)
 timekeeping.py      shared clock settings, time formats, timers, alarms
 osk.py              on-screen keyboard for touch, joystick, and a real keyboard
@@ -177,6 +179,21 @@ proc = start_recording("/tmp/note.wav")   # when YELLOW is pressed
 ...
 stop_recording(proc)                      # when YELLOW is released
 ```
+
+Pass `max_seconds` to `start_recording` (Notes uses 300): arecord then stops by
+itself, so a recording cannot run on after the app is ended by a double-tap of HOME,
+which skips the app's clean-up.
+
+## Notes
+
+`apps/notes/app.py` records voice memos as WAV files in `notes/` (override with
+`DESK_NOTES_DIR`), named `note-YYYYMMDD-HHMMSS.wav`. Hold YELLOW to record (a
+live level shows it hearing you; under 0.6 seconds is discarded as a slip; five
+minutes at most). UP / DOWN choose a note, GREEN plays or stops it, RED stops
+playing or asks to delete it (GREEN deletes, RED cancels). Touch: tap a note to
+play it, tap Delete on the chosen one, and tap the record bar to start and stop. A
+minute of recording is about 4 MB (16 kHz, 2 channels, uncompressed). Not built
+yet: turning the speech into text, and syncing notes to the owner's computer.
 
 ## Look and feel
 
@@ -467,8 +484,8 @@ known-good commit. `DESK_SAVE_SCREENS=<folder>` saves them all as PNGs to look a
 
 ## Planned (not yet written)
 
-1. **Notes:** hold YELLOW to record a voice note, transcribe it, and save it to a
-   file that syncs to the owner's main computer.
+1. **Notes:** turn voice memos into text (offline, with a small model to suit the
+   SD card), and sync them to the owner's main computer.
 2. Sound volume (waits for the audio board).
 
 ## Known unknowns (update this file when verified)

@@ -429,7 +429,7 @@ def test_picture_frame(screen, frozen, dark, monkeypatch):
     frame.overlay_until = 0
     frame.draw(frozen.now)
     check("frame_paused_%s" % mode, screen)
-    frame.act("YELLOW", frozen.now)
+    frame.act("EDIT", frozen.now)
     frame.act("DOWN", frozen.now)
     frame.draw(frozen.now)
     check("frame_settings_%s" % mode, screen)
@@ -443,3 +443,40 @@ def test_picture_frame(screen, frozen, dark, monkeypatch):
     frame.cfg["clock"] = False
     frame.draw(frozen.now)
     check("frame_fade_%s" % mode, screen)
+
+
+# ---- notes ---------------------------------------------------------------------------
+@pytest.mark.parametrize("dark", [False, True])
+def test_notes(screen, frozen, dark):
+    import os
+    import wave
+    mode = "dark" if dark else "light"
+    theme.apply(dark)
+    notes = load_app("notes")
+    app = notes.NotesApp(screen)
+    app.draw(frozen.now)
+    check("notes_empty_%s" % mode, screen)
+    os.makedirs(notes.NOTES_DIR, exist_ok=True)
+    for i, seconds in enumerate([12, 75, 4, 31, 9, 150]):
+        with wave.open(os.path.join(notes.NOTES_DIR, "note-202612%02d-1%d3000.wav" % (20 + i, i)), "wb") as wav:
+            wav.setnchannels(2)
+            wav.setsampwidth(2)
+            wav.setframerate(16000)
+            wav.writeframes(b"\0\0\0\0" * 16000 * seconds)
+    app.scan()
+    app.sel = 1
+    app.draw(frozen.now)
+    check("notes_list_%s" % mode, screen)
+
+    class Proc:
+        def poll(self):
+            return None
+    app.state, app.playing, app.proc, app.started = "playing", app.notes[1]["path"], Proc(), frozen.now - 4
+    app.draw(frozen.now)
+    check("notes_playing_%s" % mode, screen)
+    app.state, app.playing, app.rec_path, app.started, app.level = "recording", None, "x", frozen.now - 7, 0.6
+    app.draw(frozen.now)
+    check("notes_recording_%s" % mode, screen)
+    app.state, app.confirm = "idle", True
+    app.draw(frozen.now)
+    check("notes_delete_%s" % mode, screen)

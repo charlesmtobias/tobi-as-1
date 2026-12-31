@@ -23,6 +23,7 @@ def test_real_apps_are_found_with_their_names_and_icons():
         ("Picture Frame", "photos", "picture_frame"),
         ("Clock", "clock", "clock"),
         ("Settings", "settings", "settings"),
+        ("Notes", "notes", "notes"),
     ]
 
 
@@ -341,13 +342,13 @@ def folders(apps):
     return [os.path.basename(a["dir"]) for a in apps]
 
 
-DEFAULT_ORDER = ["hello", "status", "asteroids", "picture_frame", "clock", "settings"]
+DEFAULT_ORDER = ["hello", "status", "asteroids", "picture_frame", "clock", "settings", "notes"]
 
 
 def test_saved_order_comes_first_and_new_apps_follow():
     assert folders(launcher.discover_apps()) == DEFAULT_ORDER
     tk.set_setting("app_order", ["settings", "gone_app", "hello", 7])
-    assert folders(launcher.discover_apps()) == ["settings", "hello", "status", "asteroids", "picture_frame", "clock"]
+    assert folders(launcher.discover_apps()) == ["settings", "hello", "status", "asteroids", "picture_frame", "clock", "notes"]
     tk.set_setting("app_order", "nonsense")
     assert folders(launcher.discover_apps()) == DEFAULT_ORDER
 
@@ -358,15 +359,16 @@ def test_rearranging_with_the_buttons(monkeypatch, launched):
     script = [(["RIGHT"], []), (["EDIT"], []), (["RIGHT"], []), (["RIGHT"], []), (["GREEN"], []),
               (["GREEN"], [])]
     run_main(monkeypatch, launcher, script, fake_time=fake)
-    order = ["hello", "asteroids", "picture_frame", "status", "clock", "settings"]
+    order = ["hello", "asteroids", "picture_frame", "status", "clock", "settings", "notes"]
     assert tk.get_setting("app_order") == order              # Claude moved two places right
     assert calls == ["Claude"]                               # then GREEN opened it, still selected
     calls.clear()
-    script = [(["EDIT"], []), (["LEFT"], []), (["RED"], []), (["EDIT"], []), (["EDIT"], []), (["UP"], []),
-              (["RED"], [])]
-    run_main(monkeypatch, launcher, script, fake_time=fake)
-    assert calls == []                                       # nothing opens while rearranging
+    run_main(monkeypatch, launcher, [(["EDIT"], []), (["LEFT"], []), (["RED"], [])], fake_time=fake)
     assert tk.get_setting("app_order")[-1] == "hello"        # LEFT from the first wraps to the end
+    script = [(["DOWN"], []), (["EDIT"], []), (["EDIT"], []), (["UP"], []), (["RED"], [])]
+    run_main(monkeypatch, launcher, script, fake_time=fake)
+    assert tk.get_setting("app_order")[0] == "hello"         # on the second row, UP takes it to the first
+    assert calls == []                                       # nothing opens while rearranging
 
 
 def test_rearranging_by_touch(monkeypatch, launched, screen):
@@ -382,7 +384,7 @@ def test_rearranging_by_touch(monkeypatch, launched, screen):
     ]
     run_main(monkeypatch, launcher, script, fake_time=fake)
     assert calls == []
-    assert tk.get_setting("app_order") == ["status", "asteroids", "picture_frame", "clock", "hello", "settings"]
+    assert tk.get_setting("app_order") == ["status", "asteroids", "picture_frame", "clock", "hello", "settings", "notes"]
 
 
 def test_holding_the_clock_or_empty_space_picks_nothing_up(monkeypatch, launched, screen):

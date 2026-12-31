@@ -14,6 +14,7 @@ import tempfile
 
 _STATE_DIR = tempfile.mkdtemp(prefix="desk-test-state-")
 _PICTURES_DIR = tempfile.mkdtemp(prefix="desk-test-pictures-")
+_NOTES_DIR = tempfile.mkdtemp(prefix="desk-test-notes-")
 
 sys.dont_write_bytecode = True       # some .pyc files are tracked in git; leave them alone
 os.environ.update({
@@ -25,6 +26,7 @@ os.environ.update({
     "DESK_SETTINGS_DRY_RUN": "1",
     "DESK_STATE_DIR": _STATE_DIR,
     "DESK_PICTURES_DIR": _PICTURES_DIR,
+    "DESK_NOTES_DIR": _NOTES_DIR,
 })
 for _name in ("DESK_THEME", "DESK_STATUS_TOKEN", "DESK_STATUS_DEMO", "DESK_RELEASE_SCREEN",
               "DESK_WIFI_FAKE", "DESK_STATUS_PORT"):
@@ -47,6 +49,7 @@ import wifi  # noqa: E402
 
 STATE_DIR = _STATE_DIR
 PICTURES_DIR = _PICTURES_DIR
+NOTES_DIR = _NOTES_DIR
 
 
 def _empty(folder):
@@ -87,10 +90,11 @@ def screen():
 
 @pytest.fixture(autouse=True)
 def clean_slate(screen):
-    """Each test starts with empty state and picture folders, light mode, the
+    """Each test starts with empty state, picture, and notes folders, light mode, the
     pretend Wi-Fi networks in their starting state, and no queued events."""
     _empty(STATE_DIR)
     _empty(PICTURES_DIR)
+    _empty(NOTES_DIR)
     theme.apply(False)
     fake = {"active": wifi._fake["active"], "saved": list(wifi._fake["saved"])}
     pygame.event.clear()

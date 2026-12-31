@@ -39,7 +39,7 @@ def start(path, cwd, tmp_path):
 
 
 def test_every_app_starts(tmp_path):
-    assert APP_NAMES == ["asteroids", "clock", "hello", "picture_frame", "settings", "status"]
+    assert APP_NAMES == ["asteroids", "clock", "hello", "notes", "picture_frame", "settings", "status"]
     running = {name: start(os.path.join(APPS, name, "app.py"), os.path.join(APPS, name), tmp_path)
                for name in APP_NAMES}
     running["launcher"] = start(os.path.join(ROOT, "launcher.py"), ROOT, tmp_path)

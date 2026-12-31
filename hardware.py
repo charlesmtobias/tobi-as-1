@@ -319,14 +319,20 @@ def play_wav(path):
     return subprocess.Popen(cmd)
 
 
-def start_recording(path):
+def start_recording(path, max_seconds=None):
     """Start recording from the mics to a WAV file. Returns the subprocess.
 
     Push-to-talk pattern: call this when YELLOW goes down, then pass the
     returned process to stop_recording() when YELLOW is released.
+
+    max_seconds makes arecord stop by itself after that long. Use it: if the
+    app is ended suddenly (a double-tap of HOME skips its clean-up), arecord
+    would otherwise keep recording after the app is gone.
     """
     cmd = ["arecord", "-q", "-f", "S16_LE",
            "-r", str(RECORD_RATE), "-c", str(RECORD_CHANNELS)]
+    if max_seconds:
+        cmd += ["-d", str(int(max_seconds))]
     if AUDIO_CARD:
         cmd += ["-D", AUDIO_CARD]
     cmd.append(path)
