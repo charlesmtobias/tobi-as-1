@@ -459,6 +459,11 @@ The device is meant to boot straight into the launcher, with no desktop visible.
   the system one starts the desktop's wallpaper (`pcmanfm-pi`) and taskbar
   (`wf-panel-pi`) under `lwrespawn`. So `start_launcher.sh` closes them (their
   respawners too) for its first ten seconds, or they show for a moment at boot.
+- labwc shows its mouse pointer in the middle of the screen at boot until the
+  screen is first touched, so `install_boot.sh` also installs an empty cursor
+  theme (`tools/make_invisible_cursor.py`, into `~/.icons/desk-invisible`) and sets
+  `XCURSOR_THEME=desk-invisible` in `~/.config/labwc/environment`. A USB mouse
+  still works, without a visible pointer. `uninstall_boot.sh` removes both.
 - `tools/start_launcher.sh` restarts the launcher if it crashes. If the launcher
   exits normally (ESC on a keyboard) or keeps crashing right after starting, it
   brings the regular desktop back, so there is always a way in. The launcher's

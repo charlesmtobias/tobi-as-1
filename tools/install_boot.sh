@@ -25,6 +25,9 @@ USER_AUTOSTART="$USER_DIR/autostart"
 BEGIN="# >>> desk launcher (added by install_boot.sh) >>>"
 END="# <<< desk launcher <<<"
 TAG="# desk: "
+ICON_DIR="${DESK_ICON_DIR:-$HOME/.icons}"
+ENV_FILE="$USER_DIR/environment"
+CURSOR_LINE="XCURSOR_THEME=desk-invisible"
 
 chmod +x "$DESK/tools/start_launcher.sh"
 mkdir -p "$USER_DIR" "$DESK/state"
@@ -65,6 +68,19 @@ fi
 cp "$TMP" "$USER_AUTOSTART"
 rm -f "$TMP"
 echo "Desktop session now starts the launcher ($USER_AUTOSTART)."
+
+# ---- 1b. No mouse pointer: the device is used by touch ----
+# labwc shows its pointer in the middle of the screen at boot until the screen is
+# first touched. An empty cursor theme hides it for good (a USB mouse still works).
+python3 "$DESK/tools/make_invisible_cursor.py" "$ICON_DIR" > /dev/null
+TMP="$(mktemp)"
+if [ -f "$ENV_FILE" ]; then
+    grep -vxF "$CURSOR_LINE" "$ENV_FILE" > "$TMP" || true
+fi
+echo "$CURSOR_LINE" >> "$TMP"
+cp "$TMP" "$ENV_FILE"
+rm -f "$TMP"
+echo "Mouse pointer hidden ($ENV_FILE)."
 
 # ---- 2. The system parts (these need your password) ----
 if [ -n "$DRY" ]; then
