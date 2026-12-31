@@ -20,10 +20,26 @@ Do not propose features that need hardware that is not listed here.
 - **Audio:** audio HAT (WM8960 codec) with two built-in microphones and a small
   speaker. The speaker is small and quiet: good for chimes and short sounds,
   not music.
-- **Controls:** a 5-way switch (UP, DOWN, LEFT, RIGHT, and SELECT, the center
-  press), two action buttons (A, B), and a TALK button for push-to-talk and
-  recording, plus the touchscreen. The SET and RST buttons on the switch module
-  are not wired.
+- **Controls:** a 5-way switch on the left (UP, DOWN, LEFT, RIGHT, and the
+  center press, HOME), a yellow button in the middle (YELLOW), and a green and a
+  red button side by side on the right (GREEN, RED), plus the touchscreen. The
+  SET and RST buttons on the switch module are not wired.
+
+## What each control does
+
+Every control has one job, and it means the same in every app. Keep new apps to
+this, so the device stays easy to use:
+
+| Control  | Job |
+|----------|-----|
+| Joystick | move (menus, lists, the ship in a game) |
+| HOME     | double-tap to go home. Nothing else: apps never see it |
+| GREEN    | OK, or the main action (choose, start, open, fire) |
+| RED      | back, or the second action (cancel, close, delete, lap / reset) |
+| YELLOW   | hold to talk (voice input). An app without voice may use it for its one special action (Asteroids pauses with it, Picture Frame opens its settings) |
+
+The code and the on-screen hints use these names (`"GREEN"`, `"RED"`,
+`"YELLOW"`, `"HOME"`, `"UP"`, ...).
 - **Cooling:** heatsink and a small fan, powered directly from the header (no
   software control).
 - **Not installed:** no keyboard, no IR, no LEDs, no sensors, no camera. Text
@@ -40,10 +56,10 @@ pull-ups enabled. Pin numbers are BCM (GPIO) numbers.
 | DOWN    | 6    | 31 |
 | LEFT    | 13   | 33 |
 | RIGHT   | 23   | 16 |
-| SELECT  | 24   | 18 |
-| A       | 16   | 36 |
-| B       | 12   | 32 |
-| TALK    | 22   | 15 |
+| HOME    | 24   | 18 |
+| GREEN   | 16   | 36 |
+| RED     | 12   | 32 |
+| YELLOW  | 22   | 15 |
 
 Other connections, none of which are available to apps:
 
@@ -67,12 +83,11 @@ Other connections, none of which are available to apps:
 4. **Create one `Controls()` per process.** Only one process can hold the
    buttons at a time. The launcher releases them while an app runs, so an app
    should create its own `Controls()` at startup and call `close()` on exit.
-5. **Do not remove the home button.** Holding SELECT (the joystick's center)
-   for 1.5 seconds ends the running app and returns to the launcher. It lives in
-   `Controls`, so it works even if an app's loop has frozen. So that going home
-   never acts in the app, an app gets a SELECT press when it is let go of (and
-   only if that was before 1.5 seconds), not when it goes down. Do not make an
-   app that needs SELECT held. The launcher gets SELECT at once.
+5. **Do not remove the home button.** Pressing HOME (the joystick's center)
+   twice within 0.4 seconds ends the running app and returns to the launcher. A
+   single press does nothing, because the center is easy to click by accident
+   while steering. It lives in `Controls`, so it works even if an app's loop has
+   frozen, and apps never receive HOME presses. The launcher passes `home=False`.
 6. **Let errors surface.** It is fine for an app to crash: the launcher shows the
    last line of the error and returns to the menu. Do not silently swallow
    exceptions.
@@ -126,12 +141,12 @@ import hardware
 
 def main():
     screen = hardware.open_screen("My App")   # full screen on the device
-    controls = hardware.Controls()            # hold SELECT to quit, built in
+    controls = hardware.Controls()            # double-tap HOME to quit, built in
     clock = pygame.time.Clock()
     while True:
-        for name in controls.get_events():    # "UP", "A", "TALK", ...
+        for name in controls.get_events():    # "UP", "GREEN", "YELLOW", ...
             ...
-        if controls.is_down("A"):             # held state
+        if controls.is_down("GREEN"):         # held state
             ...
         for event in pygame.event.get():      # touch arrives as mouse clicks
             ...
@@ -145,15 +160,16 @@ if __name__ == "__main__":
 
 To use pygame key events instead, call `hardware.post_pygame_events(controls)`
 once per frame before `pygame.event.get()`. UP/DOWN/LEFT/RIGHT map to the arrow
-keys, SELECT to ENTER, A to SPACE, B to LEFT CTRL, and TALK to T.
+keys, GREEN to SPACE, RED to LEFT CTRL, YELLOW to T, and HOME to the Home key
+(which only the launcher ever receives).
 
 Voice input (push-to-talk):
 
 ```python
 from hardware import start_recording, stop_recording
-proc = start_recording("/tmp/note.wav")   # when TALK is pressed
+proc = start_recording("/tmp/note.wav")   # when YELLOW is pressed
 ...
-stop_recording(proc)                      # when TALK is released
+stop_recording(proc)                      # when YELLOW is released
 ```
 
 ## Look and feel
@@ -181,7 +197,7 @@ the same in both modes. To test a mode, run with `DESK_THEME=dark` or
 
 `ui.py` has the pieces the utility apps share, so a new app need not copy them:
 `ui.run(...)` (the per-frame loop: buttons, events, draw, flip), `ui.NAV_KEYS`
-(arrows, SPACE / ENTER as A, BACKSPACE / LEFT CTRL as B), `ui.hit(taps, pos)` for
+(arrows, SPACE / ENTER as GREEN, BACKSPACE / LEFT CTRL as RED), `ui.hit(taps, pos)` for
 touch, and `ui.row`, `ui.pill_button`, `ui.switch`, `ui.progress_bar`, `ui.shade`
 for drawing in the theme. Hello deliberately keeps a plain loop, as the example.
 
@@ -208,8 +224,8 @@ to fill the rounded tile, a transparent picture shows the app's color behind
 it, and the launcher rounds the corners itself. A file over 10 MB, or one that
 is not a readable picture, is ignored and the drawn icon is used.
 
-In the launcher the joystick moves between icons, pressing it (SELECT) or A
-opens one, and tapping an icon opens it. The top right shows the current
+In the launcher the joystick moves between icons, GREEN opens one, and tapping
+an icon opens it. The top right shows the current
 Claude status.
 
 ## Developing on a laptop
@@ -316,8 +332,8 @@ export JPEGs). The folder is rescanned every minute, so photos copied in appear 
 their own. Copy photos over with, for example,
 `scp *.jpg user@host.local:desk/pictures/`.
 
-- Controls: LEFT / RIGHT previous and next, A pause or resume, B settings, SELECT
-  show the on-screen controls. Touch: swipe for previous and next, tap for the
+- Controls: LEFT / RIGHT previous and next, GREEN pause or resume, YELLOW settings,
+  DOWN show or hide the on-screen controls, RED hide them. Touch: swipe for previous and next, tap for the
   controls. A paused frame is a lasting single full-screen photo: it reopens paused
   on the same picture.
 - Settings (saved as `frame` in `state/settings.json`): how often to change, shuffle
@@ -339,19 +355,19 @@ use it, not write their own:
 import osk
 kb = osk.Keyboard("Note title", prompt="Optional hint", secret=False, min_len=0, max_len=63)
 # every frame:  kb.draw(screen)
-# input:        kb.act("UP"|"DOWN"|"LEFT"|"RIGHT"|"A"|"SELECT"|"B"),  kb.tap(pos),  kb.key(pygame_keydown_event)
+# input:        kb.act("UP"|"DOWN"|"LEFT"|"RIGHT"|"GREEN"|"RED"),  kb.tap(pos),  kb.key(pygame_keydown_event)
 # when finished: kb.result == ("done", text) or ("cancel", None)   (None while typing)
 ```
 
-On the joystick, A or SELECT types the highlighted key and B is backspace. Shift is
+On the joystick, GREEN types the highlighted key and RED is backspace. Shift is
 one letter, twice is caps lock, and "?123" switches to symbols. `secret=True` shows
 stars until Show is pressed.
 
 ## Clock app and timers
 
 `apps/clock/app.py` has four tabs: Stopwatch, Timer, Pomodoro, and World Clock.
-LEFT / RIGHT change tabs. A is the main action (start, stop, pause, dismiss), B
-the secondary one (lap, reset, skip). Everything also has an on-screen button.
+LEFT / RIGHT change tabs. GREEN is the main action (start, stop, pause, dismiss),
+RED the secondary one (lap, reset, skip). Everything also has an on-screen button.
 The pomodoro runs 25 minutes of focus, a 5 minute break, and a 15 minute break
 after every fourth focus session (`POMO_LENGTHS` in `timekeeping.py`).
 
@@ -404,7 +420,7 @@ The device is meant to boot straight into the launcher, with no desktop visible.
   for that finger and ignore all touches after it.
 - After returning from an app the launcher ignores presses for half a second, and
   `Controls` does not report a button that was already held when it started. Together
-  these stop holding SELECT to leave an app from reopening that same app.
+  these stop the double-tap that left an app from doing anything in the launcher.
 - When changing the launcher, test it with `DESK_WINDOWED=1 python3 launcher.py`
   first. A launcher that crashes at boot falls back to the desktop after a few
   tries, so a mistake will not lock anyone out.
@@ -427,7 +443,7 @@ known-good commit. `DESK_SAVE_SCREENS=<folder>` saves them all as PNGs to look a
 
 ## Planned (not yet written)
 
-1. **Notes:** hold TALK to record a voice note, transcribe it, and save it to a
+1. **Notes:** hold YELLOW to record a voice note, transcribe it, and save it to a
    file that syncs to the owner's main computer.
 2. Sound volume (waits for the audio board).
 

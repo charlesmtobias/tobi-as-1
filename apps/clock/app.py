@@ -89,7 +89,7 @@ class ClockApp:
         if self.mode == "pick":
             return self.act_pick(name)
         ring = tk.ringing(self.data, now)
-        if ring and name in ("A", "B"):             # silence the alarm first
+        if ring and name in ("GREEN", "RED"):             # silence the alarm first
             tk.dismiss(self.data, ring[0])
             self.save()
             return
@@ -105,14 +105,14 @@ class ClockApp:
             self.act_timer(name, now)
         elif self.tab == 2:
             self.act_pomodoro(name, now)
-        elif name == "A":
+        elif name == "GREEN":
             self.mode, self.pick_sel = "pick", 0
 
     def act_stopwatch(self, name, now):
         sw = self.data["stopwatch"]
-        if name == "A":
+        if name == "GREEN":
             (tk.sw_stop if sw["running"] else tk.sw_start)(sw, now)
-        elif name == "B":
+        elif name == "RED":
             if sw["running"]:
                 tk.sw_lap(sw, now)
             else:
@@ -123,12 +123,12 @@ class ClockApp:
 
     def act_timer(self, name, now):
         cd = self.data["timer"]
-        if name == "A":
+        if name == "GREEN":
             if tk.cd_state(cd, now) == "running":
                 tk.cd_pause(cd, now)
             else:
                 tk.cd_start(cd, now)
-        elif name == "B":
+        elif name == "RED":
             tk.cd_reset(cd)
         elif name in ("UP", "DOWN"):
             self.adjust_timer(1 if name == "UP" else -1)
@@ -153,12 +153,12 @@ class ClockApp:
     def act_pomodoro(self, name, now):
         pomo = self.data["pomodoro"]
         cd = pomo["cd"]
-        if name == "A":
+        if name == "GREEN":
             if tk.cd_state(cd, now) == "running":
                 tk.cd_pause(cd, now)
             else:
                 tk.cd_start(cd, now)
-        elif name == "B":
+        elif name == "RED":
             tk.pomo_advance(pomo)
         elif name == "UP":
             if tk.cd_state(cd, now) == "running":
@@ -175,9 +175,9 @@ class ClockApp:
             self.pick_sel = (self.pick_sel - 1) % len(zones)
         elif name == "DOWN":
             self.pick_sel = (self.pick_sel + 1) % len(zones)
-        elif name == "B":
+        elif name == "RED":
             self.mode = "main"
-        elif name == "A":
+        elif name == "GREEN":
             zone = zones[self.pick_sel][1]
             world = self.data["world"]
             if zone in world:
@@ -205,7 +205,7 @@ class ClockApp:
             self.adjust_timer(value)
         elif kind == "pick":
             self.pick_sel = value
-            self.act_pick("A")
+            self.act_pick("GREEN")
 
     def update(self, controls, now):
         """Hold-to-repeat for the timer's UP / DOWN, and the alarm."""
@@ -294,9 +294,9 @@ class ClockApp:
         enabled = running or elapsed > 0
         cy = int(h * 0.80)
         self.button(int(w * 0.38), cy, "Lap" if running else "Reset", theme.TRACK,
-                    theme.TEXT if enabled else theme.DIM, "B")
+                    theme.TEXT if enabled else theme.DIM, "RED")
         self.button(int(w * 0.62), cy, "Stop" if running else "Start",
-                    theme.RED if running else theme.GREEN, theme.TEXT_ON_ACCENT, "A")
+                    theme.RED if running else theme.GREEN, theme.TEXT_ON_ACCENT, "GREEN")
         self.hint(w, h, "A start / stop   |   B lap / reset   |   LEFT / RIGHT change tab")
 
     def draw_timer(self, w, h, now):
@@ -336,8 +336,8 @@ class ClockApp:
         label, fill_color = labels[state]
         cy = int(h * 0.80)
         self.button(int(w * 0.38), cy, "Reset", theme.TRACK,
-                    theme.TEXT if state in ("running", "paused") else theme.DIM, "B")
-        self.button(int(w * 0.62), cy, label, fill_color, theme.TEXT_ON_ACCENT, "A")
+                    theme.TEXT if state in ("running", "paused") else theme.DIM, "RED")
+        self.button(int(w * 0.62), cy, label, fill_color, theme.TEXT_ON_ACCENT, "GREEN")
         self.hint(w, h, "UP / DOWN set minutes   |   A start / pause   |   B reset")
 
     def draw_pomodoro(self, w, h, now):
@@ -370,11 +370,11 @@ class ClockApp:
         cy = int(h * 0.82)
         pomo_fresh = pomo["done"] == 0 and phase == "focus" and state == "idle"
         self.button(int(w * 0.30), cy, "Reset", theme.TRACK, theme.DIM if pomo_fresh else theme.TEXT, "UP")
-        self.button(int(w * 0.50), cy, "Skip", theme.TRACK, theme.TEXT, "B")
+        self.button(int(w * 0.50), cy, "Skip", theme.TRACK, theme.TEXT, "RED")
         labels = {"idle": ("Start", theme.GREEN), "running": ("Pause", theme.ORANGE),
                   "paused": ("Resume", theme.GREEN), "ringing": ("Next", theme.ACCENT)}
         label, fill_color = labels[state]
-        self.button(int(w * 0.70), cy, label, fill_color, theme.TEXT_ON_ACCENT, "A")
+        self.button(int(w * 0.70), cy, label, fill_color, theme.TEXT_ON_ACCENT, "GREEN")
         self.hint(w, h, "A start / pause   |   B skip   |   UP reset the cycle")
 
     def draw_world(self, w, h):
@@ -405,7 +405,7 @@ class ClockApp:
         pill.center = (w // 2, int(h * 0.85))
         theme.card(self.screen, pill, theme.CARD, radius=pill.height // 2)
         ui.blit_center(self.screen, self.fonts["btn"].render("Edit cities", True, theme.ACCENT), pill.center)
-        self.taps.append((pill, ("act", "A")))
+        self.taps.append((pill, ("act", "GREEN")))
         if not any_time and len(entries) > 1:
             self.message = "Time zones are not available on this system"
         self.hint(w, h, "A edit cities   |   LEFT / RIGHT change tab")
@@ -440,7 +440,7 @@ class ClockApp:
         done = pygame.Rect(0, 0, int(w * 0.20), int(h * 0.075))
         done.center = (w // 2, int(h * 0.835))
         ui.pill_button(self.screen, done, "Done", self.fonts["btn"], theme.ACCENT, theme.TEXT_ON_ACCENT)
-        self.taps.append((done, ("act", "B")))
+        self.taps.append((done, ("act", "RED")))
         self.hint(w, h, "UP / DOWN move   |   A add or remove   |   B done")
 
 
@@ -473,7 +473,7 @@ def main():
         stopwatch_running = app.tab == 0 and app.data["stopwatch"]["running"]
         return 30 if stopwatch_running else 10
 
-    ui.run(controls, lambda name, now: app.act(ui.select_as_a(name)), on_event, frame, fps,
+    ui.run(controls, lambda name, now: app.act(name), on_event, frame, fps,
            done=lambda: app.quit)
     controls.close()
     pygame.quit()

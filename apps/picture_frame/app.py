@@ -7,10 +7,12 @@ iPhone HEIC photos are not supported: export them as JPEG first.
 
 Controls
     LEFT / RIGHT   previous / next photo
-    A              pause or resume the slideshow. Paused on one photo is a
+    GREEN          pause or resume the slideshow. Paused on one photo is a
                    plain full-screen picture, and it stays that way next time.
-    B              settings (how often, shuffle, fit or fill, fade, clock)
-    SELECT         show or hide the on-screen controls
+    YELLOW         settings (how often, shuffle, fit or fill, fade, clock)
+    DOWN           show or hide the on-screen controls; RED hides them
+In the settings: UP / DOWN choose, LEFT / RIGHT or GREEN change, RED closes.
+On a laptop: arrows, SPACE / ENTER for GREEN, BACKSPACE for RED, T for YELLOW.
 Touch: swipe left or right for previous / next, tap to show the controls.
 
 Photos are prepared in the background, one ahead, so changes are smooth even
@@ -57,7 +59,7 @@ FADE_SECONDS = 0.8
 OVERLAY_SECONDS = 5.0
 RESCAN_SECONDS = 60.0
 
-KEYS = {**ui.NAV_KEYS, pygame.K_RETURN: "SELECT"}
+KEYS = {**ui.NAV_KEYS, pygame.K_t: "YELLOW"}
 
 
 # --------------------------------------------------------------------------
@@ -314,12 +316,14 @@ class Frame:
             self.step(1, now)
         elif name == "LEFT":
             self.step(-1, now)
-        elif name == "A":
+        elif name == "GREEN":
             self.toggle_pause(now)
-        elif name == "B":
+        elif name == "YELLOW":
             self.settings_open, self.sel = True, 0
-        elif name == "SELECT":
+        elif name == "DOWN":
             self.overlay_until = 0.0 if now < self.overlay_until else now + OVERLAY_SECONDS
+        elif name == "RED":
+            self.overlay_until = 0.0
 
     def toggle_pause(self, now):
         self.cfg["paused"] = not self.cfg["paused"]
@@ -346,12 +350,12 @@ class Frame:
         elif name in ("LEFT", "RIGHT"):
             if self.sel < len(self.SETTING_ROWS):
                 self.change(self.SETTING_ROWS[self.sel], 1 if name == "RIGHT" else -1)
-        elif name in ("A", "SELECT"):
+        elif name == "GREEN":
             if self.sel < len(self.SETTING_ROWS):
                 self.change(self.SETTING_ROWS[self.sel])
             else:
                 self.settings_open = False
-        elif name == "B":
+        elif name == "RED":
             self.settings_open = False
 
     def tap(self, pos, now):
@@ -360,7 +364,7 @@ class Frame:
             kind, value = found
             if kind == "row":
                 self.sel = value
-                self.act_settings("A")
+                self.act_settings("GREEN")
             elif kind == "button":
                 if value == "prev":
                     self.step(-1, now)

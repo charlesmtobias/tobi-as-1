@@ -46,35 +46,35 @@ class WifiPages:
     def act_network(self, name):
         if name in ("UP", "DOWN"):
             self.net_sel = (self.net_sel + (1 if name == "DOWN" else -1)) % 3
-        elif name == "A":
+        elif name == "GREEN":
             self.go(("wifi_scan", "saved", "netinfo")[self.net_sel])
-        elif name == "B":
+        elif name == "RED":
             self.go("menu")
 
     def act_wifi_scan(self, name):
         rows = self.wifi_rows()
         if name in ("UP", "DOWN"):
             self.wifi_sel = (self.wifi_sel + (1 if name == "DOWN" else -1)) % len(rows)
-        elif name == "A":
+        elif name == "GREEN":
             self.choose_network(rows[self.wifi_sel])
-        elif name == "B":
+        elif name == "RED":
             self.go("network")
 
     def act_wifi_connecting(self, name):
         pass                                    # wait for the result
 
     def act_wifi_result(self, name):
-        if name == "A":
+        if name == "GREEN":
             self.result_primary()
-        elif name == "B":
+        elif name == "RED":
             self.go("network")
 
     def act_saved(self, name):
         if name in ("UP", "DOWN") and self.saved:
             self.saved_sel = (self.saved_sel + (1 if name == "DOWN" else -1)) % len(self.saved)
-        elif name == "A" and self.saved:
+        elif name == "GREEN" and self.saved:
             self.ask_forget(self.saved[self.saved_sel])
-        elif name == "B":
+        elif name == "RED":
             self.go("network")
 
     # ---- logic --------------------------------------------------------------------

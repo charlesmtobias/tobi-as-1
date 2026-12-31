@@ -3,11 +3,11 @@
 Controls (on the device, and on a laptop with DESK_WINDOWED=1):
   LEFT / RIGHT  rotate the ship            arrow keys
   UP            thrust                     arrow key
-  A             fire (hold for steady)     SPACE
-  B             hyperspace (tap)           LEFT CTRL
-  TALK          pause / unpause            T
-  A or a tap    start / restart
-  ESC           quit (holding SELECT for 1.5 s also quits, built into Controls)
+  GREEN         fire (hold for steady)     SPACE
+  RED           hyperspace (tap)           LEFT CTRL
+  YELLOW        pause / unpause            T
+  GREEN or tap  start / restart
+  ESC           quit (double-tapping the joystick also quits, built into Controls)
 
 Everything is drawn with pygame.draw, and sounds are generated in code.
 """
@@ -72,7 +72,7 @@ STATE_TITLE, STATE_PLAY, STATE_OVER = 0, 1, 2
 
 KEY_FOR = {
     "UP": pygame.K_UP, "LEFT": pygame.K_LEFT, "RIGHT": pygame.K_RIGHT,
-    "A": pygame.K_SPACE, "B": pygame.K_LCTRL, "TALK": pygame.K_t,
+    "GREEN": pygame.K_SPACE, "RED": pygame.K_LCTRL, "YELLOW": pygame.K_t,
 }
 
 # The state/ folder sits above apps/ (this file is apps/asteroids/app.py).
@@ -872,7 +872,7 @@ class Game:
             self.draw_over()
         elif self.paused:
             self.draw_center("banner", "PAUSED", h * 0.40)
-            self.draw_center("mid", "PRESS TALK TO RESUME", h * 0.53)
+            self.draw_center("mid", "PRESS YELLOW TO RESUME", h * 0.53)
         elif self.banner_timer > 0.0:
             self.draw_center("banner", self.banner_text, h * 0.30)
 
@@ -927,9 +927,9 @@ class Game:
         self.draw_center("big", "ASTEROIDS", h * 0.28)
         self.draw_center("mid", "HIGH SCORE %d" % self.high, h * 0.45)
         if (pygame.time.get_ticks() // 500) % 2 == 0:
-            self.draw_center("mid", "PRESS A OR TAP TO START", h * 0.60)
+            self.draw_center("mid", "PRESS GREEN OR TAP TO START", h * 0.60)
         self.draw_center("small", "LEFT / RIGHT turn     UP thrust", h * 0.80)
-        self.draw_center("small", "A fire     B hyperspace     TALK pause", h * 0.88)
+        self.draw_center("small", "GREEN fire     RED hyperspace     YELLOW pause", h * 0.88)
 
     def draw_over(self):
         h = self.h
@@ -937,7 +937,7 @@ class Game:
         if self.new_high:
             self.draw_center("mid", "NEW HIGH SCORE!", h * 0.52)
         if self.idle_time >= RESTART_LOCKOUT and (pygame.time.get_ticks() // 500) % 2 == 0:
-            self.draw_center("mid", "PRESS A OR TAP TO PLAY AGAIN", h * 0.68)
+            self.draw_center("mid", "PRESS GREEN OR TAP TO PLAY AGAIN", h * 0.68)
 
 
 # --------------------------------------------------------------------------
@@ -973,7 +973,7 @@ def main():
             keys = pygame.key.get_pressed()
             game.update(dt,
                         held(controls, keys, "LEFT"), held(controls, keys, "RIGHT"),
-                        held(controls, keys, "UP"), held(controls, keys, "A"),
+                        held(controls, keys, "UP"), held(controls, keys, "GREEN"),
                         a_tap, b_tap, talk_tap, touch)
             game.draw()
             pygame.display.flip()

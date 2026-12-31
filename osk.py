@@ -8,14 +8,14 @@ Any app can use it to ask for some text (a Wi-Fi password, a note, a name):
     # each frame:
     kb.draw(screen)                      # draws the whole screen, in the current theme
     # input:
-    kb.act("UP" / "DOWN" / "LEFT" / "RIGHT" / "A" / "SELECT" / "B")   # buttons
+    kb.act("UP" / "DOWN" / "LEFT" / "RIGHT" / "GREEN" / "RED")   # buttons
     kb.tap(position)                     # touch
     kb.key(event)                        # a pygame KEYDOWN, for a real keyboard
 
     if kb.result:                        # None while still typing
         kind, text = kb.result           # ("done", "what was typed") or ("cancel", None)
 
-Joystick: move over the keys, A or SELECT types the highlighted key, and B is
+Joystick: move over the keys, GREEN types the highlighted key, and RED is
 backspace. Shift is one letter, press it twice for caps lock. "?123" switches to
 symbols. With secret=True the text shows as stars until Show is pressed.
 """
@@ -136,9 +136,9 @@ class Keyboard:
             self.row = (self.row + (1 if name == "DOWN" else -1)) % len(rows)
             row = rows[self.row]
             self.col = min(_selectable(row), key=lambda i: abs(_center(row, i) - here))
-        elif name in ("A", "SELECT"):
+        elif name == "GREEN":
             self.press(rows[self.row][self.col][1])
-        elif name == "B":
+        elif name == "RED":
             self.text = self.text[:-1]
 
     def tap(self, pos):

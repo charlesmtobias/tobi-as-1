@@ -116,36 +116,39 @@ def test_paused_frame_reopens_on_same_photo(pf, screen):
 
 def test_act_and_overlay(pf, screen):
     frame = frame_with(pf, screen, 2)
-    frame.act("SELECT", 10)
+    frame.act("DOWN", 10)
     assert frame.overlay_until == 10 + pf.OVERLAY_SECONDS
-    frame.act("SELECT", 11)
+    frame.act("DOWN", 11)
     assert frame.overlay_until == 0.0
-    frame.act("A", 12)
+    frame.act("DOWN", 11)
+    frame.act("RED", 11)                        # red hides the controls
+    assert frame.overlay_until == 0.0
+    frame.act("GREEN", 12)
     assert frame.cfg["paused"] and frame.indicator_until == 14
-    frame.act("B", 12)
+    frame.act("YELLOW", 12)
     assert frame.settings_open and frame.sel == 0
 
 
 def test_settings_panel(pf, screen):
     frame = frame_with(pf, screen, 3)
-    frame.act("B", 0)
+    frame.act("YELLOW", 0)
     frame.act("RIGHT", 0)
     assert frame.cfg["interval"] == 60
     frame.act("LEFT", 0)
     frame.act("LEFT", 0)
     assert frame.cfg["interval"] == 10
     frame.act("DOWN", 0)
-    frame.act("A", 0)
+    frame.act("GREEN", 0)
     assert frame.cfg["shuffle"] is True
     assert tk.get_setting("frame")["shuffle"] is True
     frame.act("UP", 0)
     frame.act("UP", 0)
     assert frame.sel == 5
     frame.act("RIGHT", 0)                       # the Done row: no change
-    frame.act("SELECT", 0)
+    frame.act("GREEN", 0)                       # GREEN on Done closes
     assert not frame.settings_open
-    frame.act("B", 0)
-    frame.act("B", 0)
+    frame.act("RED", 0)
+    frame.act("RED", 0)
     assert not frame.settings_open
 
 
@@ -259,9 +262,9 @@ def test_main_loop(pf, monkeypatch, screen):
     swipes = recorder(monkeypatch, pf.Frame, "swipe")
     w = screen.get_width()
     script = [
-        (["RIGHT", "SELECT", "TALK"], []),
-        ([], [key(pygame.K_LEFT), key(pygame.K_RETURN), key(pygame.K_SPACE), key(pygame.K_UP)]),
-        ([], [key(pygame.K_BACKSPACE), key(pygame.K_ESCAPE), key(pygame.K_LCTRL), key(pygame.K_DOWN)]),
+        (["RIGHT", "DOWN"], []),
+        ([], [key(pygame.K_LEFT), key(pygame.K_RETURN), key(pygame.K_SPACE), key(pygame.K_BACKSPACE)]),
+        ([], [key(pygame.K_t), key(pygame.K_ESCAPE), key(pygame.K_t), key(pygame.K_DOWN)]),   # ESC closes settings
         ([], [key(pygame.K_ESCAPE)]),
         ([], [click((500, 300)), release((500 - w // 5, 310))]),
         ([], [click((500, 300)), release((510, 310))]),
@@ -271,7 +274,7 @@ def test_main_loop(pf, monkeypatch, screen):
     fake = freeze_time(monkeypatch)
     made, clock = run_main(monkeypatch, pf, script, fake_time=fake)
     names = [a[0] for a in acts]
-    assert names == ["RIGHT", "SELECT", "TALK", "LEFT", "SELECT", "A", "UP", "B", "B", "DOWN"]
+    assert names == ["RIGHT", "DOWN", "LEFT", "GREEN", "GREEN", "RED", "YELLOW", "YELLOW", "DOWN"]
     assert [s[0] for s in swipes] == [-(w // 5)]
     assert [t[0] for t in taps] == [(510, 310)]
     assert made[0].closed

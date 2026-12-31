@@ -1,8 +1,8 @@
 """Hello: a minimal example app, and a quick hardware check.
 
 Shows which controls are held, the last few presses, and the last touch. It also
-tests the speaker (tap "Test speaker" or press SELECT: it plays a chime) and the
-microphones (hold TALK, or hold "Hold to record", and let go: it shows how loud
+tests the speaker (tap "Test speaker" or press GREEN: it plays a chime) and the
+microphones (hold YELLOW, or hold "Hold to record", and let go: it shows how loud
 the recording was and plays it back).
 Copy this folder to start a new app. The launcher finds it automatically.
 
@@ -15,8 +15,8 @@ Conventions an app follows:
   * Plays and records sound through hardware.play_wav() and
     hardware.start_recording() / stop_recording().
   * Uses theme.py for the shared light look (games are free to ignore it).
-  * Holding SELECT (the joystick's center) for 1.5 seconds quits it (built into
-    Controls). A short SELECT press reaches the app when it is let go of.
+  * Double-tapping the joystick (HOME) quits it (built into Controls). Apps
+    never see HOME pressed.
   * On a laptop (no GPIO), ESC quits, ENTER tests the speaker, and holding T
     records.
 """
@@ -40,10 +40,10 @@ import ui
 
 MAX_RECORD_SECONDS = 10
 
-# The joystick, as a cross around SELECT: (column, row) steps from the middle.
-JOYSTICK = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0), "SELECT": (0, 0)}
+# The joystick, as a cross around its center press (HOME): (column, row) steps from the middle.
+JOYSTICK = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0), "HOME": (0, 0)}
 # The action buttons, left to right, with their colors (named, read from theme when drawn).
-BUTTONS = [("TALK", "YELLOW"), ("A", "GREEN"), ("B", "RED")]
+BUTTONS = ["YELLOW", "GREEN", "RED"]                  # the control names are their theme colors
 
 
 def make_chime(path):
@@ -88,7 +88,7 @@ def blend(color, other, amount):
 
 def draw_controls(screen, controls, font, w, h):
     """The device's controls, lit up while held: the joystick on the left, the
-    B (red), A (green), and TALK (yellow) buttons on the right."""
+    yellow, green, and red buttons on the right."""
     middle = (int(w * 0.19), int(h * 0.38))
     step, radius = int(h * 0.125), int(h * 0.055)
     for name, (dx, dy) in JOYSTICK.items():
@@ -96,7 +96,7 @@ def draw_controls(screen, controls, font, w, h):
         center = (middle[0] + dx * step, middle[1] + dy * step)
         pygame.draw.circle(screen, theme.ACCENT if held else theme.TRACK, center, radius)
         mark = theme.TEXT_ON_ACCENT if held else theme.DIM
-        if name == "SELECT":
+        if name == "HOME":
             pygame.draw.circle(screen, mark, center, int(radius * 0.32))
         else:                               # an arrow pointing out from the middle
             size = radius * 0.5
@@ -107,9 +107,9 @@ def draw_controls(screen, controls, font, w, h):
                                                (back[0] - side[0], back[1] - side[1])])
 
     radius = int(h * 0.075)
-    for i, (name, color_name) in enumerate(BUTTONS):
+    for i, name in enumerate(BUTTONS):
         held = controls.is_down(name)
-        color = getattr(theme, color_name)
+        color = getattr(theme, name)
         center = (int(w * (0.50 + 0.16 * i)), middle[1])
         pygame.draw.circle(screen, color if held else blend(color, theme.TRACK, 0.7), center, radius)
         pygame.draw.circle(screen, color, center, radius, max(3, radius // 12))
@@ -128,9 +128,9 @@ class SoundTest:
         self.state = "idle"
         self.proc = None
         self.started = 0.0
-        self.held_by = None             # what is holding the recording open: "TALK", "key", "touch"
+        self.held_by = None             # what is holding the recording open: "YELLOW", "key", "touch"
         self.level = 0.0                # loudest moment of the last recording
-        self.message = ("Sound: tap Test speaker (or SELECT), or hold TALK to record", None)
+        self.message = ("Sound: tap Test speaker (or GREEN), or hold YELLOW to record", None)
 
     def _run(self, start, what):
         """Start aplay / arecord. If the tool itself is missing, say so on screen."""
@@ -240,11 +240,11 @@ def main():
             now = time.time()
             for name in controls.get_events():
                 history = (history + [name])[-6:]
-                if name == "SELECT":
+                if name == "GREEN":
                     sound.test_speaker()
-                elif name == "TALK":
-                    sound.start_recording(now, "TALK")
-            if sound.held_by == "TALK" and not controls.is_down("TALK"):
+                elif name == "YELLOW":
+                    sound.start_recording(now, "YELLOW")
+            if sound.held_by == "YELLOW" and not controls.is_down("YELLOW"):
                 sound.stop_recording(now)
 
             for event in pygame.event.get():
@@ -286,7 +286,7 @@ def main():
             message, tone = sound.status(now)
             color = {"bad": theme.RED, "ok": theme.GREEN}.get(tone, theme.TEXT)
             screen.blit(small.render(message, True, color), (int(w * 0.05), int(h * 0.78)))
-            hint = "Hold SELECT for 1.5 seconds to return to the menu"
+            hint = "Double-tap the joystick to return to the menu"
             screen.blit(small.render(hint, True, theme.DIM), (int(w * 0.05), int(h * 0.88)))
 
             pygame.display.flip()

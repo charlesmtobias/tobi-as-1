@@ -6,7 +6,7 @@ GPIO numbers, so if a wire moves, it is a one-line change in this file.
 
 Hardware: Raspberry Pi 4B, official 5" Touch Display 2, audio HAT with
 built-in mics, a 5-way switch (4 directions plus a center press called
-SELECT), 3 buttons (A, B, TALK), small speaker.
+HOME), 3 buttons named by color (YELLOW, GREEN, RED), small speaker.
 
 Run `python3 hardware.py` to test the controls. Press each one and watch
 the terminal. Add --once to exit after the first press.
@@ -38,10 +38,10 @@ PINS = {
     "DOWN":   6,   # physical pin 31, joystick down
     "LEFT":   13,  # physical pin 33, joystick left
     "RIGHT":  23,  # physical pin 16, joystick right (was GPIO26, now damaged)
-    "SELECT": 24,  # physical pin 18, joystick center press
-    "A":      16,  # physical pin 36, primary action button
-    "B":      12,  # physical pin 32, secondary action button (swapped with TALK for cable length)
-    "TALK":   22,  # physical pin 15, push-to-talk / record
+    "HOME":   24,  # physical pin 18, joystick center press: double-tap to go home
+    "GREEN":  16,  # physical pin 36, green button: OK / the main action
+    "RED":    12,  # physical pin 32, red button: back / the second action (swapped with YELLOW for cable length)
+    "YELLOW": 22,  # physical pin 15, yellow button (center): hold to talk / an app's special action
 }
 
 # BCM pins used by the audio HAT. Do NOT assign these to anything else.
@@ -91,14 +91,14 @@ def open_screen(caption="Desk"):
 # Controls
 # --------------------------------------------------------------------------
 
-# The home button: hold it this long to force-quit an app and return to the
-# launcher. It is handled here, on a background thread, so it works even if
-# the app's own loop has hung. Do not remove it: without it, a bad app
-# would need a power cycle to escape. So that holding it never acts in the
-# app, an app sees a press of it only when it is let go of, and only if it
-# was let go of before HOME_SECONDS.
-HOME_BUTTON = "SELECT"
-HOME_SECONDS = 1.5
+# The home button: press it twice within HOME_DOUBLE_TAP_SECONDS to end the app
+# and return to the launcher. A single press does nothing (the joystick's center
+# is easy to click by accident while steering), and apps never see it pressed.
+# It is handled here, on a background thread, so it works even if the app's own
+# loop has hung. Do not remove it: without it, a bad app would need a power cycle
+# to escape.
+HOME_BUTTON = "HOME"
+HOME_DOUBLE_TAP_SECONDS = 0.4
 
 # How often the pins are read. Presses are debounced in software.
 POLL_SECONDS = 0.01
@@ -108,7 +108,7 @@ class Controls:
     """Reads the buttons and joystick.
 
     Two ways to use it:
-      * polling:   controls.is_down("A") for held state
+      * polling:   controls.is_down("GREEN") for held state
       * events:    for name in controls.get_events(): ...   (presses since
                    the last call; good for a game loop or menu)
 
@@ -131,24 +131,22 @@ class Controls:
     Callbacks registered with on() run on the polling thread, so keep them
     short and avoid touching the screen from inside them.
 
-    exit_combo=True (the default) makes holding HOME_BUTTON (SELECT) for
-    HOME_SECONDS end the whole process. A shorter press of it is reported when
-    it is released rather than when it goes down, so an app never acts on a
-    press that turns into going home. is_down() still shows it held. The
-    launcher passes False, and gets SELECT presses at once as usual.
+    home=True (the default) makes a double-tap of HOME end the whole process.
+    HOME presses are then never reported as events (is_down() still shows it
+    held). The launcher passes False and gets HOME presses like any other.
 
     If gpiozero is unavailable (for example while developing on a laptop),
     Controls still works but never reports presses, so apps can be tested.
     """
 
-    def __init__(self, bounce=0.02, exit_combo=True):
+    def __init__(self, bounce=0.02, home=True):
         self._q = queue.Queue()
         self._devices = {}
         self._callbacks = {}
         self._down = {}
         self._stop = threading.Event()
         self._thread = None
-        self._exit_combo = exit_combo
+        self._home = home
         if not HAVE_GPIO:
             print("hardware: gpiozero not available, controls disabled")
             return
@@ -186,7 +184,7 @@ class Controls:
         needed = max(1, round(bounce / POLL_SECONDS))    # samples that must agree
         stable = dict(self._down)           # what is held right now is not a new press
         changing = {name: 0 for name in self._devices}
-        home_since = None                   # when a fresh press of the home button began
+        last_home = None                    # when the home button was last pressed
         while not self._stop.wait(POLL_SECONDS):
             for name, device in self._devices.items():
                 try:
@@ -200,17 +198,15 @@ class Controls:
                 if changing[name] >= needed:
                     stable[name] = raw
                     changing[name] = 0
-                    if self._exit_combo and name == HOME_BUTTON:
-                        if raw:                     # wait: it may be a hold to go home
-                            home_since = time.monotonic()
-                        elif home_since is not None:
-                            home_since = None       # let go in time: an ordinary press
-                            self._pressed(name)
+                    if self._home and name == HOME_BUTTON:
+                        if raw:
+                            now = time.monotonic()
+                            if last_home is not None and now - last_home <= HOME_DOUBLE_TAP_SECONDS:
+                                os._exit(0)
+                            last_home = now
                     elif raw:
                         self._pressed(name)
             self._down = dict(stable)
-            if home_since is not None and time.monotonic() - home_since >= HOME_SECONDS:
-                os._exit(0)
 
     def _pressed(self, name):
         self._q.put(name)
@@ -267,10 +263,10 @@ PYGAME_KEYMAP = {
     "DOWN": "K_DOWN",
     "LEFT": "K_LEFT",
     "RIGHT": "K_RIGHT",
-    "SELECT": "K_RETURN",
-    "A": "K_SPACE",
-    "B": "K_LCTRL",
-    "TALK": "K_t",
+    "HOME": "K_HOME",
+    "GREEN": "K_SPACE",
+    "RED": "K_LCTRL",
+    "YELLOW": "K_t",
 }
 
 
@@ -310,8 +306,8 @@ def play_wav(path):
 def start_recording(path):
     """Start recording from the mics to a WAV file. Returns the subprocess.
 
-    Push-to-talk pattern: call this when TALK goes down, then pass the
-    returned process to stop_recording() when TALK is released.
+    Push-to-talk pattern: call this when YELLOW goes down, then pass the
+    returned process to stop_recording() when YELLOW is released.
     """
     cmd = ["arecord", "-q", "-f", "S16_LE",
            "-r", str(RECORD_RATE), "-c", str(RECORD_CHANNELS)]

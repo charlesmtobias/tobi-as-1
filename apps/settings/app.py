@@ -124,9 +124,9 @@ class App(Pages, WifiPages):
             self.sel = (self.sel - 1) % len(MENU)
         elif name == "DOWN":
             self.sel = (self.sel + 1) % len(MENU)
-        elif name == "A":
+        elif name == "GREEN":
             self.go(MENU[self.sel][1])
-        elif name == "B":
+        elif name == "RED":
             self.quit = True
 
     def tap(self, pos):
@@ -165,7 +165,7 @@ class App(Pages, WifiPages):
             selection = {"power": "power_sel", "confirm": "confirm_sel", "net_row": "net_sel",
                          "wifi_row": "wifi_sel", "saved_row": "saved_sel"}[kind]
             setattr(self, selection, value)
-            self.act("A")
+            self.act("GREEN")
 
     # ---- drawing ----------------------------------------------------------------
     def draw(self):
@@ -192,7 +192,7 @@ class App(Pages, WifiPages):
 # --------------------------------------------------------------------------
 # Main loop
 # --------------------------------------------------------------------------
-KEYS = {**ui.NAV_KEYS, pygame.K_ESCAPE: "B"}
+KEYS = {**ui.NAV_KEYS, pygame.K_ESCAPE: "RED"}
 
 
 def main():
@@ -212,7 +212,7 @@ def main():
         app.update()
         app.draw()
 
-    ui.run(controls, lambda name, now: app.act(ui.select_as_a(name)), on_event, frame,
+    ui.run(controls, lambda name, now: app.act(name), on_event, frame,
            fps=lambda: 30 if (app.keyboard or app.job) else 10, done=lambda: app.quit)
     controls.close()
     pygame.quit()

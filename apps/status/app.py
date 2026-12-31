@@ -10,7 +10,7 @@ the top of the screen with one color:
 
 If several sessions are open, the one that most needs attention is shown
 large and the others are listed below it. A short chime plays when the
-state changes to "Needs you" or "Done". TALK turns the chime on and off.
+state changes to "Needs you" or "Done". YELLOW turns the chime on and off.
 
 Below that is the plan usage: how much of the 5-hour and weekly limits is
 used, and when each resets. It comes from Claude Code's status line on the
@@ -236,7 +236,7 @@ def render(screen, fonts, sessions, chime_on, now, usage=None):
             ui.progress_bar(screen, bar, percent, 100, fill=level_color(percent), track=theme.TRACK)
         y += int(h * 0.13)
 
-    footer = "TALK: chime %s  |  hold SELECT to leave" % ("on" if chime_on else "off")
+    footer = "YELLOW: chime %s  |  double-tap the joystick to leave" % ("on" if chime_on else "off")
     if usage and usage.get("updated"):
         footer = "Usage updated %s ago  |  " % duration(now - usage["updated"]) + footer
     ui.blit_hcenter(screen, fonts["small"].render(footer, True, theme.DIM), int(h * 0.92))
@@ -257,14 +257,14 @@ def main():
         state["chime_on"] = not state["chime_on"]
 
     def on_control(name, now):
-        if name == "TALK":
+        if name == "YELLOW":
             toggle_chime()
 
     def on_event(event, now):
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 state["running"] = False
-            elif event.key == pygame.K_t:       # laptop stand-in for TALK
+            elif event.key == pygame.K_t:       # laptop stand-in for YELLOW
                 toggle_chime()
 
     def frame(now):

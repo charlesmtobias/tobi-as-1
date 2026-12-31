@@ -66,7 +66,7 @@ class Pages:
         rect = pygame.Rect(x, y, label.get_width() + 40, height)
         theme.card(self.screen, rect, theme.CARD, radius=14)
         ui.blit_left(self.screen, label, rect, 20)
-        self.taps.append((rect, ("act", "B")))
+        self.taps.append((rect, ("act", "RED")))
         heading = self.fonts["title"].render(title, True, theme.TEXT)
         self.screen.blit(heading, (rect.right + 30, y + (height - heading.get_height()) // 2))
 
@@ -79,9 +79,9 @@ class Pages:
                 self.set_brightness((self.brightness or 1.0) + (0.1 if name == "RIGHT" else -0.1))
             else:
                 self.toggle_dark()
-        elif name == "A" and self.display_sel == 1:
+        elif name == "GREEN" and self.display_sel == 1:
             self.toggle_dark()
-        elif name == "B":
+        elif name == "RED":
             self.go("menu")
 
     def toggle_dark(self):
@@ -139,9 +139,9 @@ class Pages:
     def act_time(self, name):
         if name in ("UP", "DOWN"):
             self.time_sel = 1 - self.time_sel
-        elif name == "A":
+        elif name == "GREEN":
             self.activate_time_row(self.time_sel)
-        elif name == "B":
+        elif name == "RED":
             self.go("menu")
 
     def activate_time_row(self, row):
@@ -155,9 +155,9 @@ class Pages:
             self.zone_sel = (self.zone_sel - 1) % len(tk.ZONES)
         elif name == "DOWN":
             self.zone_sel = (self.zone_sel + 1) % len(tk.ZONES)
-        elif name == "A":
+        elif name == "GREEN":
             self.apply_zone(self.zone_sel)
-        elif name == "B":
+        elif name == "RED":
             self.go("time")
 
     def apply_zone(self, index):
@@ -217,10 +217,10 @@ class Pages:
     def act_power(self, name):
         if name in ("UP", "DOWN"):
             self.power_sel = 1 - self.power_sel
-        elif name == "A":
+        elif name == "GREEN":
             self.confirm = POWER_ITEMS[self.power_sel][1]
             self.confirm_sel = 0
-        elif name == "B":
+        elif name == "RED":
             self.go("menu")
 
     def do_power(self, action):
@@ -251,7 +251,7 @@ class Pages:
 
     # ---- information pages (Connection details, Claude status setup, System) -------
     def act_info(self, name):
-        if name in ("A", "B"):
+        if name in ("GREEN", "RED"):
             self.go("network" if self.page == "netinfo" else "menu")
 
     def draw_info(self):
@@ -274,9 +274,9 @@ class Pages:
     def act_confirm(self, name):
         if name in ("UP", "DOWN", "LEFT", "RIGHT"):
             self.confirm_sel = 1 - self.confirm_sel
-        elif name == "B":
+        elif name == "RED":
             self.confirm = None
-        elif name == "A":
+        elif name == "GREEN":
             action, yes = self.confirm, self.confirm_sel == 1
             self.confirm = None
             if yes:

@@ -33,14 +33,9 @@ import theme
 # --------------------------------------------------------------------------
 ARROWS = {pygame.K_UP: "UP", pygame.K_DOWN: "DOWN", pygame.K_LEFT: "LEFT", pygame.K_RIGHT: "RIGHT"}
 
-# The usual mapping: arrows, SPACE or ENTER for A, BACKSPACE or LEFT CTRL for B.
-NAV_KEYS = {**ARROWS, pygame.K_SPACE: "A", pygame.K_RETURN: "A",
-            pygame.K_BACKSPACE: "B", pygame.K_LCTRL: "B"}
-
-
-def select_as_a(name):
-    """For apps where pressing the joystick (SELECT) does the same as A."""
-    return "A" if name == "SELECT" else name
+# The usual mapping: arrows, SPACE or ENTER for GREEN, BACKSPACE or LEFT CTRL for RED.
+NAV_KEYS = {**ARROWS, pygame.K_SPACE: "GREEN", pygame.K_RETURN: "GREEN",
+            pygame.K_BACKSPACE: "RED", pygame.K_LCTRL: "RED"}
 
 
 # --------------------------------------------------------------------------

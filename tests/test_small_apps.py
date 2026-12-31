@@ -73,7 +73,7 @@ def test_status_main_loop_chimes(status, monkeypatch):
         frames.append(([], []))
     script = list(frames)
     # TALK on frame 15 turns the chime off before "working" and "done" arrive.
-    script[15] = (["TALK"], [])
+    script[15] = (["YELLOW"], [])
     script[33] = ([], [key(pygame.K_t), key(pygame.K_ESCAPE)])
 
     real_get = pygame.event.get
@@ -127,9 +127,9 @@ def test_status_main_reads_usage(status, monkeypatch):
 # ---- Hello -------------------------------------------------------------------------
 def test_hello_main_loop(monkeypatch):
     hello = load_app("hello")
-    script = [(["A", "UP"], []), ([], [pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(3, 4), button=1)]),
+    script = [(["GREEN", "UP"], []), ([], [pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(3, 4), button=1)]),
               ([], [key(pygame.K_ESCAPE)])]
-    made, clock = run_main(monkeypatch, hello, script, held={"B"})
+    made, clock = run_main(monkeypatch, hello, script, held={"RED"})
     assert made[0].closed
     assert set(clock.ticks) == {30}
 
@@ -244,8 +244,8 @@ def test_hello_speaker_test(sound_hw):
 def test_hello_mic_test(sound_hw):
     hello = load_app("hello")
     sound = hello.SoundTest()
-    sound.start_recording(100, "TALK")
-    assert sound.state == "recording" and sound.held_by == "TALK"
+    sound.start_recording(100, "YELLOW")
+    assert sound.state == "recording" and sound.held_by == "YELLOW"
     assert sound.status(102.25) == ("Mic: recording... 2.2 s (let go to hear it)", None)
     sound.test_speaker()                                    # ignored while recording
     assert sound_hw["played"] == []
@@ -302,7 +302,7 @@ def test_hello_without_audio_tools(monkeypatch):
     sound.test_speaker()
     assert sound.state == "idle" and sound.status(0) == ("Speaker: aplay is not installed", "bad")
     monkeypatch.setattr(hardware, "start_recording", lambda path: missing(path))
-    sound.start_recording(0, "TALK")
+    sound.start_recording(0, "YELLOW")
     assert sound.state == "idle" and sound.held_by is None
     sound.close()
 
@@ -317,7 +317,7 @@ def test_hello_main_loop_sound(monkeypatch, sound_hw):
     click = lambda pos: pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=1)
     lift = lambda pos: pygame.event.Event(pygame.MOUSEBUTTONUP, pos=pos, button=1)
     keyup = lambda k: pygame.event.Event(pygame.KEYUP, key=k)
-    script = [(["SELECT"], []), ([], [key(pygame.K_RETURN)]), ([], [click(speaker)]),
+    script = [(["GREEN"], []), ([], [key(pygame.K_RETURN)]), ([], [click(speaker)]),
               ([], [key(pygame.K_t)])] + [([], [])] * 20 + [([], [keyup(pygame.K_t)])] + \
              [([], [click(record)])] + [([], [])] * 20 + [([], [lift(record)])]
     fake = freeze_time(monkeypatch)
@@ -327,14 +327,14 @@ def test_hello_main_loop_sound(monkeypatch, sound_hw):
 
     # TALK: recording starts on the press and stops when it is no longer held.
     from support import ScriptedControls
-    held_by_frame = [{"TALK"}] * 20 + [set()]
+    held_by_frame = [{"YELLOW"}] * 20 + [set()]
 
     class Talk(ScriptedControls):
         def get_events(self):
             self.held = held_by_frame.pop(0) if held_by_frame else set()
             return super().get_events()
     sound_hw["played"].clear(), sound_hw["recorded"].clear(), sound_hw["stopped"].clear()
-    monkeypatch.setattr(hardware, "Controls", lambda **kw: Talk([(["TALK"], [])] + [([], [])] * 22))
+    monkeypatch.setattr(hardware, "Controls", lambda **kw: Talk([(["YELLOW"], [])] + [([], [])] * 22))
     monkeypatch.setattr(pygame.time, "Clock", lambda: __import__("support").FakePygameClock(fake))
     monkeypatch.setattr(pygame, "quit", lambda: None)
     hello.main()
@@ -367,8 +367,8 @@ def test_high_score(asteroids, monkeypatch, tmp_path, capsys):
 def test_held(asteroids):
     class C:
         def is_down(self, name):
-            return name == "A"
+            return name == "GREEN"
     keys = {k: False for k in asteroids.KEY_FOR.values()}
     keys[pygame.K_LEFT] = True
-    assert asteroids.held(C(), keys, "A") and asteroids.held(C(), keys, "LEFT")
+    assert asteroids.held(C(), keys, "GREEN") and asteroids.held(C(), keys, "LEFT")
     assert not asteroids.held(C(), keys, "RIGHT")

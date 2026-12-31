@@ -47,7 +47,7 @@ def test_up_down_choose_nearest_key():
 
 def test_typing_shift_and_caps_lock():
     kb = osk.Keyboard("T")
-    kb.act("A")                                    # q
+    kb.act("GREEN")                                    # q
     kb.press("SHIFT")
     kb.press("w")
     kb.press("e")
@@ -59,9 +59,9 @@ def test_typing_shift_and_caps_lock():
     kb.press("SHIFT")                              # off
     kb.press("y")
     kb.press("SPACE")
-    kb.act("SELECT")                               # SELECT types too
+    kb.act("GREEN")                                # GREEN types the highlighted key
     assert kb.text == "qWeRT1y q"
-    kb.act("B")
+    kb.act("RED")
     kb.press("BACK")
     assert kb.text == "qWeRT1y"
 

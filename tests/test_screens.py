@@ -146,12 +146,12 @@ def test_settings_pages(screen, frozen, dark):
     draw_settings(app, "time_zone_row_%s" % mode)
     app.go("zones")
     app.act("DOWN")
-    app.act("A")
+    app.act("GREEN")
     draw_settings(app, "zones_%s" % mode)
     app.go("power")
     app.act("DOWN")
     draw_settings(app, "power_%s" % mode)
-    app.act("A")
+    app.act("GREEN")
     app.act("RIGHT")
     draw_settings(app, "confirm_%s" % mode)
 
@@ -228,7 +228,7 @@ def test_settings_wifi(screen, frozen, dark):
     app.saved_sel = 1
     app.message = "Forgot Old Cafe"
     draw_settings(app, "saved_%s" % mode)
-    app.act("A")
+    app.act("GREEN")
     draw_settings(app, "confirm_forget_%s" % mode)
     app.confirm = None
     app.ask_forget("HomeNet")
@@ -325,7 +325,7 @@ def test_clock_tabs(screen, frozen, dark):
     pomo["cd"] = tk.cd_new(tk.POMO_LENGTHS["long"])
     app.tab = 3
     draw_clock(app, "world_%s" % mode, now)
-    app.act("A")
+    app.act("GREEN")
     app.act("DOWN")
     draw_clock(app, "pick_%s" % mode, now)
     app.message = "Up to 5 cities"
@@ -407,7 +407,7 @@ def test_picture_frame(screen, frozen, dark, monkeypatch):
     frame.overlay_until = 0
     frame.draw(frozen.now)
     check("frame_paused_%s" % mode, screen)
-    frame.act("B", frozen.now)
+    frame.act("YELLOW", frozen.now)
     frame.act("DOWN", frozen.now)
     frame.draw(frozen.now)
     check("frame_settings_%s" % mode, screen)

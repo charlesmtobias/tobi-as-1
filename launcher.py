@@ -10,8 +10,8 @@ and takes them back when the app exits.
 The clock at the top opens the Clock app when tapped, a running stopwatch, timer,
 or pomodoro shows as a small pill, and a finished timer rings here.
 
-Controls:  the joystick moves, pressing it (SELECT) or A opens, or tap an icon.
-           Hold SELECT (the joystick's center) for about 1.5 seconds inside an app to leave it.
+Controls:  the joystick moves, GREEN opens, or tap an icon.
+           Double-tap the joystick (HOME) inside an app to leave it.
 Laptop:    DESK_WINDOWED=1 python3 launcher.py
            Arrow keys move, ENTER or SPACE opens, ESC quits the launcher.
 
@@ -126,7 +126,7 @@ def discover_apps():
 
 def run_app(app, tick=None):
     """Run an app to completion. Returns an error string, or None if it exited
-    cleanly (including holding SELECT to go home). While it runs, tick() is called
+    cleanly (including a double-tap of HOME). While it runs, tick() is called
     about ten times a second, so the launcher can keep its own window alive."""
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
@@ -472,7 +472,7 @@ class Home:
 # --------------------------------------------------------------------------
 def main():
     apply_saved_brightness()
-    controls = hardware.Controls(exit_combo=False)
+    controls = hardware.Controls(home=False)
     screen = hardware.open_screen("Desk")
     home = Home(screen)
     clock = pygame.time.Clock()
@@ -524,7 +524,7 @@ def main():
                 else:
                     error = run_app(launch, tick=home.opening_ticker(launch))
                 theme.reload()                      # Settings may have switched light / dark mode
-                controls = hardware.Controls(exit_combo=False)
+                controls = hardware.Controls(home=False)
                 pygame.event.clear()
                 pressed = None
                 home.opening = None

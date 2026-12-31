@@ -53,11 +53,11 @@ def test_menu(app):
     assert app.sel == 5
     press(app, "DOWN", "DOWN")
     assert app.sel == 1
-    press(app, "A")
+    press(app, "GREEN")
     assert app.page == "status"
-    press(app, "B")
+    press(app, "RED")
     assert app.page == "menu" and not app.quit
-    press(app, "B")
+    press(app, "RED")
     assert app.quit
 
 
@@ -75,7 +75,7 @@ def test_header_back_button(app):
     app.go("system")
     app.rows, app.rows_time = [("System", "x", None)], time.time()
     app.draw()
-    back = [rect for rect, value in app.taps if value == ("act", "B")]
+    back = [rect for rect, value in app.taps if value == ("act", "RED")]
     assert len(back) == 1
     app.tap(back[0].center)
     assert app.page == "menu"
@@ -103,14 +103,14 @@ def test_dark_mode_switch(app):
     app.go("display")
     press(app, "DOWN")
     assert app.display_sel == 1
-    press(app, "A")
+    press(app, "GREEN")
     assert theme.is_dark() and tk.get_setting("dark_mode") is True
     press(app, "LEFT")
     assert not theme.is_dark() and tk.get_setting("dark_mode") is False
     row = [rect for rect, value in taps_of(app, "display_row") if value == 1][0]
     app.tap(row.center)
     assert theme.is_dark()
-    press(app, "UP", "B")
+    press(app, "UP", "RED")
     assert app.page == "menu"
 
 
@@ -151,19 +151,19 @@ def test_read_brightness_bad_values(app, monkeypatch, tmp_path):
 def test_time_page(app):
     app.go("time")
     assert app.zone_current == "America/Chicago" and app.time_sel == 0
-    press(app, "A")
+    press(app, "GREEN")
     assert tk.use_24h()
-    press(app, "A")
+    press(app, "GREEN")
     assert not tk.use_24h()
-    press(app, "DOWN", "A")
+    press(app, "DOWN", "GREEN")
     assert app.page == "zones"
     zones = [z for _, z in tk.ZONES]
     assert app.zone_sel == zones.index("America/Chicago")
-    press(app, "UP", "A")
+    press(app, "UP", "GREEN")
     assert app.zone_current == "America/New_York"
     assert app.message == "Time zone set to Eastern Time"
     assert app_attr("settings", "current_zone")() == "America/New_York"
-    press(app, "B")
+    press(app, "RED")
     assert app.page == "time" and app.message == ""
     row = [rect for rect, value in taps_of(app, "time_row") if value == 1][0]
     app.tap(row.center)
@@ -189,17 +189,17 @@ def test_set_timezone_for_real(app, monkeypatch):
 # ---- power ----------------------------------------------------------------------------
 def test_power_confirm_defaults_to_cancel(app, capsys):
     app.go("power")
-    press(app, "A")
+    press(app, "GREEN")
     assert app.confirm == "reboot" and app.confirm_sel == 0
-    press(app, "A")
+    press(app, "GREEN")
     assert app.confirm is None and app.message == ""
-    press(app, "DOWN", "A")
+    press(app, "DOWN", "GREEN")
     assert app.confirm == "poweroff"
     press(app, "RIGHT")
     assert app.confirm_sel == 1
-    press(app, "B")
+    press(app, "RED")
     assert app.confirm is None
-    press(app, "A", "LEFT", "A")
+    press(app, "GREEN", "LEFT", "GREEN")
     assert app.message == "(test mode) would run: systemctl poweroff"
     assert "would run systemctl poweroff" in capsys.readouterr().out
 
@@ -209,10 +209,10 @@ def test_power_for_real(app, monkeypatch):
     run = FakeRun({("systemctl",): (0, "", "")})
     monkeypatch.setattr(subprocess, "run", run)
     app.go("power")
-    press(app, "A", "UP", "A")
+    press(app, "GREEN", "UP", "GREEN")
     assert run.calls == [["systemctl", "reboot"]]
     assert app.page == "bye" and app.bye_text == "Restarting..."
-    press(app, "B")
+    press(app, "RED")
     assert app.page == "bye"                          # nothing works any more
 
 
@@ -237,7 +237,7 @@ def test_power_errors(app, monkeypatch):
 
 def test_confirm_dialog_takes_over_taps(app):
     app.go("power")
-    press(app, "A")
+    press(app, "GREEN")
     app.draw()
     assert sorted(v for r, (k, v) in app.taps if k == "confirm") == [0, 1]
     assert all(k == "confirm" for r, (k, v) in app.taps)
@@ -248,13 +248,13 @@ def test_network_page_navigation(app):
     app.go("network")
     press(app, "UP")
     assert app.net_sel == 2
-    press(app, "A")
+    press(app, "GREEN")
     assert app.page == "netinfo"
-    press(app, "A")
+    press(app, "GREEN")
     assert app.page == "network"
-    press(app, "DOWN", "A")
+    press(app, "DOWN", "GREEN")
     assert app.page == "saved"
-    press(app, "B", "B")
+    press(app, "RED", "RED")
     assert app.page == "menu"
 
 
@@ -266,13 +266,13 @@ def test_wifi_scan_and_rows(app):
     assert [kind for kind, _ in rows] == ["net"] * 6 + ["other", "rescan"]
     press(app, "UP")
     assert app.wifi_sel == 7
-    press(app, "A")
+    press(app, "GREEN")
     assert app.job_kind == "scan" and app.wifi == []
     wait_for_job(app)
     assert len(app.wifi) == 6
-    press(app, "A")                                   # HomeNet, already in use
+    press(app, "GREEN")                                   # HomeNet, already in use
     assert app.message == "Already connected to HomeNet"
-    press(app, "B")
+    press(app, "RED")
     assert app.page == "network"
 
 
@@ -280,7 +280,7 @@ def test_join_secured_network_with_keyboard(app):
     app.go("wifi_scan")
     wait_for_job(app)
     app.wifi_sel = 1                                  # Neighbor 5G: secured, not saved
-    press(app, "A")
+    press(app, "GREEN")
     kb = app.keyboard
     assert kb.title == "Wi-Fi password" and kb.secret and kb.min_len == 8
     assert app.typing == ("password", "Neighbor 5G", False)
@@ -292,7 +292,7 @@ def test_join_secured_network_with_keyboard(app):
     assert app.page == "wifi_result"
     assert app.wifi_result == (False, "Wrong password") and app.wifi_after == "HomeNet"
     assert app.can_retry()
-    press(app, "A")                                   # Try again
+    press(app, "GREEN")                                   # Try again
     assert app.keyboard and app.typing == ("password", "Neighbor 5G", False)
     for ch in "rightpass":
         app.keyboard.type_char(ch, shifted=False)
@@ -301,7 +301,7 @@ def test_join_secured_network_with_keyboard(app):
     wait_for_job(app)
     assert app.wifi_result == (True, "Connected to Neighbor 5G")
     assert not app.can_retry()
-    press(app, "A")
+    press(app, "GREEN")
     assert app.page == "network"
 
 
@@ -309,7 +309,7 @@ def test_join_open_and_saved_networks(app):
     app.go("wifi_scan")
     wait_for_job(app)
     app.wifi_sel = 3                                  # Coffee Shop Guest: open
-    press(app, "A")
+    press(app, "GREEN")
     assert app.last_connect == {"ssid": "Coffee Shop Guest", "hidden": False, "saved": False}
     wait_for_job(app)
     assert app.wifi_result[0]
@@ -317,7 +317,7 @@ def test_join_open_and_saved_networks(app):
     wait_for_job(app)
     saved = [i for i, (k, n) in enumerate(app.wifi_rows()) if k == "net" and n["ssid"] == "Old Cafe"][0]
     app.wifi_sel = saved
-    press(app, "A")
+    press(app, "GREEN")
     assert app.last_connect == {"ssid": "Old Cafe", "hidden": False, "saved": True}
     wait_for_job(app)
     assert app.wifi_after == "Old Cafe"
@@ -327,12 +327,12 @@ def test_join_hidden_network(app):
     app.go("wifi_scan")
     wait_for_job(app)
     app.wifi_sel = 6
-    press(app, "A")
+    press(app, "GREEN")
     assert app.keyboard.title == "Network name" and app.typing == ("name",)
     app.keyboard.press("DONE")                        # empty name: back to the list
     app.after_keyboard()
     assert app.keyboard is None and app.page == "wifi_scan"
-    press(app, "A")
+    press(app, "GREEN")
     for ch in "  Secret Net ":
         app.keyboard.type_char(ch, shifted=False)
     app.keyboard.press("DONE")
@@ -348,10 +348,10 @@ def test_keyboard_cancel_and_buttons(app):
     app.go("wifi_scan")
     wait_for_job(app)
     app.wifi_sel = 1
-    press(app, "A")
-    press(app, "A")                                   # types "q" on the keyboard
+    press(app, "GREEN")
+    press(app, "GREEN")                                   # types "q" on the keyboard
     assert app.keyboard.text == "q"
-    press(app, "B")                                   # backspace, not back
+    press(app, "RED")                                   # backspace, not back
     assert app.keyboard.text == ""
     app.keyboard_key(key(pygame.K_ESCAPE))
     assert app.keyboard is None and app.page == "wifi_scan"
@@ -394,14 +394,14 @@ def test_scan_error(app, monkeypatch):
 def test_forget_saved_network(app):
     app.go("saved")
     assert app.saved == ["HomeNet", "Old Cafe"] and app.active_name == "HomeNet"
-    press(app, "A")
+    press(app, "GREEN")
     assert app.confirm == "forget:HomeNet"
     assert app.confirm_note == "You will be disconnected from it."
-    press(app, "DOWN", "A")
+    press(app, "DOWN", "GREEN")
     assert app.saved == ["Old Cafe"] and app.message == "Forgot HomeNet"
-    press(app, "DOWN", "A")
+    press(app, "DOWN", "GREEN")
     assert app.confirm == "forget:Old Cafe" and app.confirm_note == ""
-    press(app, "A")                                   # Cancel
+    press(app, "GREEN")                                   # Cancel
     assert app.saved == ["Old Cafe"]
     rect = taps_of(app, "saved_row")[0][0]
     app.tap(rect.center)
@@ -412,7 +412,7 @@ def test_forget_saved_network(app):
 def test_saved_page_empty(app, monkeypatch):
     monkeypatch.setattr(wifi, "saved_networks", lambda: [])
     app.go("saved")
-    press(app, "DOWN", "A")
+    press(app, "DOWN", "GREEN")
     assert app.confirm is None
     monkeypatch.setattr(wifi, "saved_networks", lambda: 1 / 0)
     app.load_saved()
@@ -422,7 +422,7 @@ def test_saved_page_empty(app, monkeypatch):
 def test_connecting_page_ignores_buttons(app, monkeypatch):
     patch_app(monkeypatch, "settings", "connect_job", lambda *a: time.sleep(0.2) or (True, "ok", "X"))
     app.start_connect("X")
-    press(app, "B", "A")
+    press(app, "RED", "GREEN")
     assert app.page == "wifi_connecting"
     wait_for_job(app)
 
@@ -555,7 +555,7 @@ def test_info_pages_refresh_every_two_seconds(app, monkeypatch):
     fake = freeze_time(monkeypatch)
     count = []
     monkeypatch.setitem(app_attr("settings", "INFO_PAGES"), "system",
-                        ("System", lambda: count.append(1) or [("A", "b", None)], ""))
+                        ("System", lambda: count.append(1) or [("GREEN", "b", None)], ""))
     app.go("system")
     app.draw()
     app.draw()
@@ -563,7 +563,7 @@ def test_info_pages_refresh_every_two_seconds(app, monkeypatch):
     fake.advance(2.5)
     app.draw()
     assert len(count) == 2
-    press(app, "A")
+    press(app, "GREEN")
     assert app.page == "menu"
 
 
@@ -572,14 +572,14 @@ def test_main_loop_key_mapping(settings, monkeypatch):
     App = app_attr("settings", "App")
     acts = recorder(monkeypatch, App, "act")
     script = [
-        (["SELECT"], []),                           # SELECT is A: opens Network
-        (["TALK"], []),
+        (["GREEN"], []),                            # opens Network
+        (["YELLOW"], []),
         ([], [key(pygame.K_UP), key(pygame.K_DOWN), key(pygame.K_LEFT), key(pygame.K_RIGHT)]),
         ([], [key(pygame.K_ESCAPE), key(pygame.K_SPACE), key(pygame.K_BACKSPACE)]),
         ([], [key(pygame.K_RETURN), key(pygame.K_a), key(pygame.K_LCTRL)]),
     ]
     made, clock = run_main(monkeypatch, settings, script)
-    assert acts == ["A", "TALK", "UP", "DOWN", "LEFT", "RIGHT", "B", "A", "B", "A", "B"]
+    assert acts == ["GREEN", "YELLOW", "UP", "DOWN", "LEFT", "RIGHT", "RED", "GREEN", "RED", "GREEN", "RED"]
     assert made[0].closed
     assert set(clock.ticks) == {10}
 
@@ -599,6 +599,6 @@ def test_main_loop_keyboard_gets_real_keys(settings, monkeypatch):
     script += [([], [key(pygame.K_x, unicode="x"), key(pygame.K_ESCAPE)]), ([], [key(pygame.K_ESCAPE)])]
     made, clock = run_main(monkeypatch, settings, script)
     assert [e.key for e in keys] == [pygame.K_x, pygame.K_ESCAPE]
-    assert acts == ["B"]
+    assert acts == ["RED"]
     assert taps == [(5, 5)]
     assert clock.ticks[0] == 30                     # faster while typing

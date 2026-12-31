@@ -214,9 +214,9 @@ def test_main_keys_launch_and_escape(monkeypatch, launched):
     made, clock = run_main(monkeypatch, launcher, script, fake_time=fake,
                            controls_list=[[([], [key(pygame.K_ESCAPE)])]])
     assert calls == ["Clock"]
-    assert made[0].kwargs == {"exit_combo": False}
+    assert made[0].kwargs == {"home": False}
     assert made[0].closed                       # handed over before the app ran
-    assert len(made) == 2 and made[1].kwargs == {"exit_combo": False}
+    assert len(made) == 2 and made[1].kwargs == {"home": False}
     assert made[1].closed                       # closed on the way out
     assert set(clock.ticks) == {15}
 
@@ -224,7 +224,7 @@ def test_main_keys_launch_and_escape(monkeypatch, launched):
 def test_main_controls_launch(monkeypatch, launched):
     calls, errors = launched
     fake = freeze_time(monkeypatch)
-    script = [(["DOWN"], []), (["LEFT"], []), (["A"], [])]
+    script = [(["DOWN"], []), (["LEFT"], []), (["GREEN"], [])]
     run_main(monkeypatch, launcher, script, fake_time=fake)
     assert calls == ["Status"]
 
@@ -240,7 +240,9 @@ def test_main_select_launch_and_error_message(monkeypatch, launched):
         seen["message"] = self.message
         real_draw(self)
     monkeypatch.setattr(launcher.Home, "draw", spy)
-    run_main(monkeypatch, launcher, [(["SELECT"], [])], fake_time=fake, controls_list=[[([], [])]])
+    run_main(monkeypatch, launcher, [(["HOME"], [])], fake_time=fake, controls_list=[[([], [])]])
+    assert calls == []                                      # HOME does nothing at home
+    run_main(monkeypatch, launcher, [(["GREEN"], [])], fake_time=fake, controls_list=[[([], [])]])
     assert calls == ["Asteroids"]
     assert seen["message"][0] == "Asteroids: ValueError: boom"
 
@@ -248,16 +250,16 @@ def test_main_select_launch_and_error_message(monkeypatch, launched):
 def test_main_ignores_presses_just_after_an_app(monkeypatch, launched):
     calls, errors = launched
     fake = freeze_time(monkeypatch)
-    after = [(["A"], [])] + [([], [])] * 9 + [(["A"], [])]      # 10 frames at 15 fps is 0.67 s
-    run_main(monkeypatch, launcher, [(["A"], [])], fake_time=fake, controls_list=[after])
+    after = [(["GREEN"], [])] + [([], [])] * 9 + [(["GREEN"], [])]      # 10 frames at 15 fps is 0.67 s
+    run_main(monkeypatch, launcher, [(["GREEN"], [])], fake_time=fake, controls_list=[after])
     assert calls == ["Asteroids", "Asteroids"]
 
 
 def test_main_ignores_presses_within_half_a_second(monkeypatch, launched):
     calls, errors = launched
     fake = freeze_time(monkeypatch)
-    after = [(["A"], [])] + [([], [])] * 5 + [(["A"], [])]       # 6 frames: 0.4 s
-    run_main(monkeypatch, launcher, [(["A"], [])], fake_time=fake, controls_list=[after])
+    after = [(["GREEN"], [])] + [([], [])] * 5 + [(["GREEN"], [])]       # 6 frames: 0.4 s
+    run_main(monkeypatch, launcher, [(["GREEN"], [])], fake_time=fake, controls_list=[after])
     assert calls == ["Asteroids"]
 
 
@@ -330,5 +332,5 @@ def test_main_reloads_theme_after_an_app(monkeypatch, launched):
         tk.set_setting("dark_mode", True)
         calls.append(app["name"])
     monkeypatch.setattr(launcher, "run_app", switch_mode)
-    run_main(monkeypatch, launcher, [(["A"], [])], fake_time=fake)
+    run_main(monkeypatch, launcher, [(["GREEN"], [])], fake_time=fake)
     assert theme.is_dark()
