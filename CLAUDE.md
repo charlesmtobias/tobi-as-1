@@ -455,13 +455,19 @@ The device is meant to boot straight into the launcher, with no desktop visible.
   `tools/start_launcher.sh` instead of the panel and desktop background, adds a
   systemd service (`desk-status.service`) that keeps `status_server.py` running,
   and makes sure desktop auto-login is on and screen blanking is off.
+- Raspberry Pi OS runs the system's labwc autostart as well as the user's, and
+  the system one starts the desktop's wallpaper (`pcmanfm-pi`) and taskbar
+  (`wf-panel-pi`) under `lwrespawn`. So `start_launcher.sh` closes them (their
+  respawners too) for its first ten seconds, or they show for a moment at boot.
 - `tools/start_launcher.sh` restarts the launcher if it crashes. If the launcher
   exits normally (ESC on a keyboard) or keeps crashing right after starting, it
   brings the regular desktop back, so there is always a way in. The launcher's
   output goes to `state/launcher.log`.
 - `tools/uninstall_boot.sh` puts everything back to the normal desktop.
 - Over SSH the receiver can be controlled with `sudo systemctl status|restart
-  desk-status`, and the launcher can be restarted by rebooting.
+  desk-status`. Restart the launcher with `pkill -9 -f launcher.py` (close any
+  open app first): the wrapper sees a crash and starts it again. A plain `pkill`
+  does not work: SDL turns it into a normal quit, so the desktop comes back instead.
 - The launcher re-applies the saved brightness each time it starts, because the
   screen resets to full brightness at boot.
 - Switching apps is seamless: the launcher keeps its own window up behind an app

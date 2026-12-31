@@ -6,6 +6,8 @@
 #   * If it exits normally (for example ESC on a keyboard), or keeps crashing
 #     right after starting, the normal Raspberry Pi desktop is brought back, so
 #     there is always a way to get in and fix things.
+#   * The desktop's wallpaper and taskbar, which the system's own autostart
+#     starts too, are closed for the first ten seconds, so they don't show.
 #
 # Messages from the launcher go to state/launcher.log.
 
@@ -18,6 +20,20 @@ LIMIT=6                                   # this many failures in a row: give up
 mkdir -p "$DESK/state"
 cd "$DESK" || exit 1
 if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1000000 ]; then : > "$LOG"; fi
+
+# Raspberry Pi OS runs the system's labwc autostart (/etc/xdg/labwc/autostart) as
+# well as ours, and it starts the desktop wallpaper (pcmanfm-pi) and taskbar
+# (wf-panel-pi) under lwrespawn, which restarts them when they exit. Close them,
+# respawners included, so the desktop does not show before the launcher's window
+# covers the screen. Keep at it for the first few seconds, since they may start a
+# moment after this script. They come back at the end if the launcher gives up.
+hide_desktop() {
+    pkill -f "/usr/bin/pcmanfm-pi" 2> /dev/null
+    pkill -f "/usr/bin/wf-panel-pi" 2> /dev/null
+    pkill -f "pcmanfm --desktop" 2> /dev/null
+}
+( i=0; while [ "$i" -lt 20 ]; do hide_desktop; sleep 0.5; i=$((i + 1)); done ) &
+hider=$!
 
 failures=0
 while [ "$failures" -lt "$LIMIT" ]; do
@@ -37,6 +53,7 @@ while [ "$failures" -lt "$LIMIT" ]; do
 done
 
 # Bring back the regular desktop (panel and wallpaper) so the device can be used or fixed.
+kill "$hider" 2> /dev/null               # and stop closing it, if that is still going
 if command -v wf-panel-pi > /dev/null 2>&1; then
     wf-panel-pi > /dev/null 2>&1 &
 fi
