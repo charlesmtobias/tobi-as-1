@@ -93,7 +93,7 @@ launcher.py         the home screen the device boots into: a grid of app icons
 theme.py            the shared light, Apple-style look (colors, fonts, cards, icons)
 ui.py               shared main loop, key map, tap hit-testing, rows, buttons, switches
 apps/<name>/app.py  one folder per app; run as its own process
-apps/hello/         a minimal example to copy
+apps/hello/         a minimal example to copy; also a button, touch, speaker, and mic check
 apps/status/        the Claude status display
 apps/settings/      device info, brightness, time and clock, restart and shut down
 apps/clock/         stopwatch, timer, pomodoro, world clock
@@ -423,7 +423,8 @@ known-good commit. `DESK_SAVE_SCREENS=<folder>` saves them all as PNGs to look a
 ## Known unknowns (update this file when verified)
 
 - [ ] The audio card name. Run `aplay -l` and `arecord -l`, then set
-      `AUDIO_CARD` in `hardware.py`.
+      `AUDIO_CARD` in `hardware.py`. Hello's Test speaker and Hold to record
+      show whether playing and recording work, and how loud the mics hear.
 - [ ] Whether the microphones need 2-channel recording (`RECORD_CHANNELS` in
       `hardware.py`).
 - [ ] Whether the audio HAT has an onboard button, and which GPIO it uses. If it

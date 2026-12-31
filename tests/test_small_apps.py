@@ -102,6 +102,214 @@ def test_hello_main_loop(monkeypatch):
     assert set(clock.ticks) == {30}
 
 
+class FakeSound:
+    """Stands in for an aplay / arecord process."""
+
+    def __init__(self, path, code=None):
+        self.path, self.code, self.terminated = path, code, False
+
+    def poll(self):
+        return self.code
+
+    @property
+    def returncode(self):
+        return self.code
+
+    def finish(self, code=0):
+        self.code = code
+
+    def terminate(self):
+        self.terminated = True
+        if self.code is None:
+            self.code = -15
+
+    def wait(self, timeout=None):
+        return self.code
+
+
+def write_wav(path, samples, channels=2):
+    with wave.open(path, "wb") as wav:
+        wav.setnchannels(channels)
+        wav.setsampwidth(2)
+        wav.setframerate(16000)
+        wav.writeframes(b"".join(int(v).to_bytes(2, "little", signed=True) for v in samples))
+
+
+@pytest.fixture
+def sound_hw(monkeypatch):
+    """Fake play_wav / start_recording / stop_recording. A recording "hears"
+    the samples in sound_hw.heard."""
+    log = {"played": [], "recorded": [], "stopped": [], "heard": [0, 9830, -16384, 100]}
+
+    def play_wav(path):
+        proc = FakeSound(path)
+        log["played"].append(proc)
+        return proc
+
+    def start_recording(path):
+        proc = FakeSound(path)
+        log["recorded"].append(proc)
+        return proc
+
+    def stop_recording(proc):
+        log["stopped"].append(proc)
+        proc.terminate()
+        if log["heard"] is not None:
+            write_wav(proc.path, log["heard"])
+
+    monkeypatch.setattr(hardware, "play_wav", play_wav)
+    monkeypatch.setattr(hardware, "start_recording", start_recording)
+    monkeypatch.setattr(hardware, "stop_recording", stop_recording)
+    return log
+
+
+def test_hello_chime_and_peak_level(tmp_path):
+    hello = load_app("hello")
+    chime = hello.make_chime(str(tmp_path / "chime.wav"))
+    with wave.open(chime) as wav:
+        assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (2, 2, 22050)
+        assert 0.5 < wav.getnframes() / 22050 < 0.7
+    assert 0.45 < hello.peak_level(chime) < 0.5
+    silent = str(tmp_path / "silent.wav")
+    write_wav(silent, [0] * 100)
+    assert hello.peak_level(silent) == 0.0
+    write_wav(silent, [])
+    assert hello.peak_level(silent) == 0.0
+    loud = str(tmp_path / "loud.wav")
+    write_wav(loud, [5, -32768, 3])
+    assert hello.peak_level(loud) == 1.0
+    unfinished = tmp_path / "unfinished.wav"                # header never filled in, odd byte at the end
+    unfinished.write_bytes(b"RIFF\0\0\0\0WAVEfmt " + bytes(20) + b"data\0\0\0\0" + (16384).to_bytes(2, "little") + b"\1")
+    assert hello.peak_level(str(unfinished)) == pytest.approx(0.5, abs=0.01)
+    (tmp_path / "junk.wav").write_bytes(b"not a recording")
+    with pytest.raises(ValueError):
+        hello.peak_level(str(tmp_path / "junk.wav"))
+
+
+def test_hello_speaker_test(sound_hw):
+    hello = load_app("hello")
+    sound = hello.SoundTest()
+    sound.test_speaker()
+    assert sound.state == "speaker"
+    assert sound_hw["played"][0].path == sound.chime and os.path.isfile(sound.chime)
+    sound.update(100)
+    assert sound.state == "speaker"                          # still playing
+    sound_hw["played"][0].finish(0)
+    sound.update(100)
+    assert sound.state == "idle" and sound.status(100) == ("Speaker: done. Did you hear a chime?", "ok")
+    sound.test_speaker()
+    sound_hw["played"][1].finish(1)
+    sound.update(100)
+    assert sound.status(100) == ("Speaker: aplay failed (code 1). Check AUDIO_CARD in hardware.py", "bad")
+    sound.test_speaker()                                    # pressing again cuts the chime short and restarts
+    sound.test_speaker()
+    assert sound_hw["played"][2].terminated and not sound_hw["played"][3].terminated
+    folder = sound.folder
+    sound.close()
+    assert sound_hw["played"][3].terminated and not os.path.exists(folder)
+
+
+def test_hello_mic_test(sound_hw):
+    hello = load_app("hello")
+    sound = hello.SoundTest()
+    sound.start_recording(100, "TALK")
+    assert sound.state == "recording" and sound.held_by == "TALK"
+    assert sound.status(102.25) == ("Mic: recording... 2.2 s (let go to hear it)", None)
+    sound.test_speaker()                                    # ignored while recording
+    assert sound_hw["played"] == []
+    sound.start_recording(101, "touch")                     # already recording
+    assert len(sound_hw["recorded"]) == 1
+    sound.stop_recording(103)
+    assert sound.state == "playback" and sound.held_by is None
+    assert sound_hw["played"][0].path == sound.recording
+    assert sound.status(103) == ("Mic: loudest sound 50%. Playing it back...", None)
+    sound_hw["played"][0].finish(0)
+    sound.update(104)
+    assert sound.status(104) == ("Mic: loudest sound 50%. Did you hear yourself?", "ok")
+    sound.close()
+
+
+def test_hello_mic_problems(sound_hw):
+    hello = load_app("hello")
+    sound = hello.SoundTest()
+    sound.start_recording(100, "key")
+    sound.stop_recording(100.3)
+    assert sound.state == "idle" and sound_hw["played"] == []
+    assert sound.status(101) == ("Mic: hold it a little longer, then let go", None)
+
+    sound.start_recording(200, "key")
+    sound_hw["recorded"][-1].finish(1)                      # arecord gave up by itself
+    sound.update(201)
+    assert sound.state == "idle" and sound.held_by is None
+    assert sound.status(201) == ("Mic: arecord failed (code 1). Check AUDIO_CARD in hardware.py", "bad")
+
+    sound_hw["heard"] = None                                # arecord wrote no file
+    sound.start_recording(300, "key")
+    sound.stop_recording(302)
+    assert sound.status(302) == ("Mic: nothing recorded. Check AUDIO_CARD in hardware.py", "bad")
+
+    sound_hw["heard"] = [0, 100]
+    sound.start_recording(400, "key")
+    sound.update(400 + hello.MAX_RECORD_SECONDS)            # stops by itself after the limit
+    assert sound.state == "playback" and sound_hw["stopped"][-1] is sound_hw["recorded"][-1]
+
+    sound.start_recording(500, "key")                       # recording while playing back stops the playback
+    assert sound_hw["played"][-1].terminated and sound.state == "recording"
+    recorder = sound_hw["recorded"][-1]
+    sound.close()                                           # leaving mid-recording stops the recorder
+    assert sound_hw["stopped"][-1] is recorder
+
+
+def test_hello_without_audio_tools(monkeypatch):
+    hello = load_app("hello")
+
+    def missing(path):
+        raise FileNotFoundError(2, "No such file or directory", "aplay")
+    monkeypatch.setattr(hardware, "play_wav", missing)
+    sound = hello.SoundTest()
+    sound.test_speaker()
+    assert sound.state == "idle" and sound.status(0) == ("Speaker: aplay is not installed", "bad")
+    monkeypatch.setattr(hardware, "start_recording", lambda path: missing(path))
+    sound.start_recording(0, "TALK")
+    assert sound.state == "idle" and sound.held_by is None
+    sound.close()
+
+
+def test_hello_main_loop_sound(monkeypatch, sound_hw):
+    """SELECT, ENTER and the speaker button play the chime; TALK, T and the record
+    button record while held."""
+    hello = load_app("hello")
+    w, h = 960, 540
+    speaker = (int(w * 0.50) + 10, int(h * 0.05) + 10)
+    record = (int(w * 0.735) + 10, int(h * 0.05) + 10)
+    click = lambda pos: pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=1)
+    lift = lambda pos: pygame.event.Event(pygame.MOUSEBUTTONUP, pos=pos, button=1)
+    keyup = lambda k: pygame.event.Event(pygame.KEYUP, key=k)
+    script = [(["SELECT"], []), ([], [key(pygame.K_RETURN)]), ([], [click(speaker)]),
+              ([], [key(pygame.K_t)])] + [([], [])] * 20 + [([], [keyup(pygame.K_t)])] + \
+             [([], [click(record)])] + [([], [])] * 20 + [([], [lift(record)])]
+    fake = freeze_time(monkeypatch)
+    run_main(monkeypatch, hello, script, fake_time=fake)
+    assert [p.path.endswith("chime.wav") for p in sound_hw["played"]] == [True, True, True, False, False]
+    assert len(sound_hw["recorded"]) == len(sound_hw["stopped"]) == 2
+
+    # TALK: recording starts on the press and stops when it is no longer held.
+    from support import ScriptedControls
+    held_by_frame = [{"TALK"}] * 20 + [set()]
+
+    class Talk(ScriptedControls):
+        def get_events(self):
+            self.held = held_by_frame.pop(0) if held_by_frame else set()
+            return super().get_events()
+    sound_hw["played"].clear(), sound_hw["recorded"].clear(), sound_hw["stopped"].clear()
+    monkeypatch.setattr(hardware, "Controls", lambda **kw: Talk([(["TALK"], [])] + [([], [])] * 22))
+    monkeypatch.setattr(pygame.time, "Clock", lambda: __import__("support").FakePygameClock(fake))
+    monkeypatch.setattr(pygame, "quit", lambda: None)
+    hello.main()
+    assert len(sound_hw["recorded"]) == len(sound_hw["stopped"]) == 1
+    assert sound_hw["played"][0].path.endswith("recording.wav")
+
+
 # ---- Asteroids -----------------------------------------------------------------------
 @pytest.fixture
 def asteroids():
