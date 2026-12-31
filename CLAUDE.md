@@ -326,8 +326,8 @@ apps/status/app.py            the Status app: status color (a grid of tiles for 
   for Pro, Max, and Ultra plans, so other accounts show "No plan usage yet". An
   owner's own status line keeps working: put its command in `~/.desk_status.json`
   as `"statusline_command"`.
-- Run the receiver with `python3 status_server.py`. It is not set up to start
-  at boot yet.
+- The receiver runs at boot as the `desk-status` service (set up by
+  `tools/install_boot.sh`). To run it by hand instead: `python3 status_server.py`.
 - Preview the Status screen without any hooks:
   `DESK_STATUS_DEMO=1 python3 apps/status/app.py` (cycles through the states).
 - Claude Code sessions that run in the cloud do not read the owner's local
@@ -346,8 +346,8 @@ health (temperature, memory, disk, uptime, under-voltage check), and has
 brightness and restart or shut down.
 
 - Brightness is written to `/sys/class/backlight/*/brightness`, never below
-  10%, and saved in `state/settings.json`. Nothing re-applies the saved value at
-  boot yet, so do that when boot startup is set up.
+  10%, and saved in `state/settings.json`. The launcher re-applies the saved
+  value each time it starts, since the screen resets to full brightness at boot.
 - Writing the backlight needs permission. If the Display page says "No
   permission to change brightness", the fix is a udev rule that makes the file
   writable by the `video` group. Ask the owner before adding it.
