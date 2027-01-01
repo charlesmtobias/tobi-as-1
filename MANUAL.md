@@ -162,7 +162,7 @@ address if `.local` doesn't work on your network.
   same network. On the device, `sudo systemctl restart desk-status` restarts the
   part that receives the status.
 - **Brightness can't be changed:** the screen's brightness control needs a
-  permission setting; ask whoever set the device up.
+  permission setting (a udev rule; the Settings section of `CLAUDE.md` explains).
 
 ## Making it yours
 
@@ -172,6 +172,24 @@ easiest way to make one is to open the project in Claude Code and describe what
 you want: `CLAUDE.md` in the project tells Claude how the device works, what
 hardware it has, and the rules apps follow. `apps/hello/` is a small example to
 copy.
+
+### You can't break it for good
+
+Experiment freely. There is always a way back:
+
+- **An app you're writing crashes:** the home screen shows the last line of the
+  error and carries on. The full error is in `~/desk/state/launcher.log`.
+- **You break the home screen itself:** after it crashes a few times in a row,
+  the device gives up and shows the regular Raspberry Pi desktop instead, so you
+  are never locked out. Fix the code over SSH and restart.
+- **Undo your code changes:** the project is a git repository. `cd ~/desk && git
+  status` shows what you changed, and `git stash` puts it all aside (it can be
+  brought back with `git stash pop`), returning the code to the last commit.
+- **Start over with a clean slate:** `sh ~/desk/tools/reset_device.sh` clears
+  notes, photos, Claude connections, and settings. It asks about each one first.
+- **Use it as a normal Raspberry Pi:** `sh ~/desk/tools/uninstall_boot.sh` boots
+  to the regular desktop instead of the home screen, and
+  `sh ~/desk/tools/install_boot.sh` switches back.
 
 ### Ideas to try
 
