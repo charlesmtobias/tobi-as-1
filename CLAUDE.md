@@ -21,7 +21,7 @@ Do not propose features that need hardware that is not listed here.
   speaker. The speaker is small and quiet: good for chimes and short sounds,
   not music.
 - **Controls:** a 5-way switch on the left (UP, DOWN, LEFT, RIGHT, and the
-  center press, HOME), a yellow button in the middle (YELLOW), and a green and a
+  center press, SELECT), a yellow button in the middle (YELLOW), and a green and a
   red button side by side on the right (GREEN, RED), plus the touchscreen. The
   SET and RST buttons on the switch module are not wired.
 
@@ -33,16 +33,19 @@ this, so the device stays easy to use:
 | Control  | Job |
 |----------|-----|
 | Joystick | move (menus, lists, the ship in a game) |
-| HOME     | double-tap to go home. Hold (0.8 s) to edit what is on screen, if it has settings: apps get `"EDIT"`, never HOME itself |
-| GREEN    | OK, or the main action (choose, start, open, fire) |
-| RED      | back, or the second action (cancel, close, delete, lap / reset) |
-| YELLOW   | hold to talk (voice input). An app without voice may use it for its one special action (Asteroids pauses with it) |
-| Touch    | tap to choose (it acts when the finger lifts), swipe to page; hold a finger still for 0.8 s to edit, the same as holding HOME; swipe down from the top edge for the quick panel (volume, brightness, Wi-Fi) |
+| SELECT   | the joystick's center. A tap selects (reported when it is let go); `ui.run` hands it to apps as `"GREEN"`. Held 0.8 s it is `"EDIT"`: open the settings for what is on screen, if it has any. A press made while a direction is pushed is dropped (`clean_select`) |
+| GREEN    | the main action (start, play, fire); also OK in menus, like SELECT |
+| RED      | back, or the second action (cancel, close, delete, lap / reset), reported when let go. Held 1 s it goes home |
+| YELLOW   | the Claude button: a tap (under 0.4 s) opens the Claude app from anywhere; held, it is talk (voice input). Apps may not give it other jobs |
+| Touch    | tap to choose (it acts when the finger lifts), swipe to page; hold a finger still for 0.8 s to edit, the same as holding SELECT; swipe down from the top edge for the quick panel (volume, brightness, Wi-Fi) |
 
 The code and the on-screen hints use these names (`"GREEN"`, `"RED"`,
-`"YELLOW"`, `"HOME"`, `"EDIT"`, `"UP"`, ...). Settings opened by EDIT close with
-RED, the usual back button. Neither the double-tap nor the hold is explained on
-screen: they work the same everywhere, so they belong in the manual, not in hints.
+`"YELLOW"`, `"SELECT"`, `"EDIT"`, `"UP"`, ...). Settings opened by EDIT close with
+RED, the usual back button. The holds (SELECT to edit, RED for home) and YELLOW's
+tap are not explained on screen: they work the same everywhere, so they belong in
+the manual, not in hints. Games get SELECT as its own name and usually ignore it:
+the center is easy to click while steering, so GREEN is the fire button. Only
+GREEN may confirm something risky (the Claude app's Allow), never SELECT.
 - **Cooling:** heatsink and a small fan, powered directly from the header (no
   software control).
 - **Not installed:** no keyboard, no IR, no LEDs, no sensors, no camera. Text
@@ -59,7 +62,7 @@ pull-ups enabled. Pin numbers are BCM (GPIO) numbers.
 | DOWN    | 6    | 31 |
 | LEFT    | 13   | 33 |
 | RIGHT   | 23   | 16 |
-| HOME    | 24   | 18 |
+| SELECT  | 24   | 18 |
 | GREEN   | 16   | 36 |
 | RED     | 12   | 32 |
 | YELLOW  | 22   | 15 |
@@ -86,14 +89,16 @@ Other connections, none of which are available to apps:
 4. **Create one `Controls()` per process.** Only one process can hold the
    buttons at a time. The launcher releases them while an app runs, so an app
    should create its own `Controls()` at startup and call `close()` on exit.
-5. **Do not remove the home button.** Pressing HOME (the joystick's center)
-   twice within 0.4 seconds ends the running app and returns to the launcher. A
-   single press does nothing, because the center is easy to click by accident
-   while steering. It lives in `Controls`, so it works even if an app's loop has
-   frozen, and apps never receive HOME presses. The launcher passes `home=False`.
-   Holding HOME for 0.8 seconds (`EDIT_HOLD_SECONDS`) is reported as `"EDIT"`
-   instead, to the launcher too; that press does not count toward a double-tap.
-   An app with settings opens them on EDIT; one without ignores it.
+5. **Do not remove the way home.** Holding RED for a second (`HOME_HOLD_SECONDS`)
+   ends the running app and returns to the launcher. It lives in `Controls`, on
+   the polling thread, so it works even if an app's loop has frozen; a RED that
+   was held is never reported as RED, so it cannot also mean "back". The launcher
+   passes `home=False` and gets `"HOME"` instead. A tap of YELLOW likewise ends the
+   app with `OPEN_CLAUDE_EXIT`, and the launcher opens the Claude app. An app that
+   must tidy up first (Notes stops a recording) passes `claude=False`, gets
+   `"CLAUDE"`, and calls `hardware.leave_for_claude()` itself. Holding the
+   joystick's center for 0.8 seconds (`EDIT_HOLD_SECONDS`) is `"EDIT"`: an app with
+   settings opens them; one without ignores it.
 6. **Let errors surface.** It is fine for an app to crash: the launcher shows the
    last line of the error and returns to the menu. Do not silently swallow
    exceptions.
@@ -153,10 +158,10 @@ import hardware
 
 def main():
     screen = hardware.open_screen("My App")   # full screen on the device
-    controls = hardware.Controls()            # double-tap HOME to quit, built in
+    controls = hardware.Controls()            # hold RED for home, tap YELLOW for Claude: built in
     clock = pygame.time.Clock()
     while True:
-        for name in controls.get_events():    # "UP", "GREEN", "YELLOW", ...
+        for name in controls.get_events():    # "UP", "SELECT", "GREEN", "RED", "EDIT", ...
             ...
         if controls.is_down("GREEN"):         # held state
             ...
@@ -172,8 +177,8 @@ if __name__ == "__main__":
 
 To use pygame key events instead, call `hardware.post_pygame_events(controls)`
 once per frame before `pygame.event.get()`. UP/DOWN/LEFT/RIGHT map to the arrow
-keys, GREEN to SPACE, RED to LEFT CTRL, YELLOW to T, EDIT to E, and HOME to the
-Home key (which only the launcher ever receives).
+keys, SELECT to ENTER, GREEN to SPACE, RED to LEFT CTRL, YELLOW to T, EDIT to E,
+and HOME and CLAUDE (which only the launcher receives) to the Home key and C.
 
 Voice input (push-to-talk):
 
@@ -185,7 +190,7 @@ stop_recording(proc)                      # when YELLOW is released
 ```
 
 Pass `max_seconds` to `start_recording` (Notes uses 300): arecord then stops by
-itself, so a recording cannot run on after the app is ended by a double-tap of HOME,
+itself, so a recording cannot run on after the app is ended by holding RED,
 which skips the app's clean-up.
 
 ## Notes
@@ -261,7 +266,7 @@ it, and the launcher rounds the corners itself. A file over 10 MB, or one that
 is not a readable picture, is ignored and the drawn icon is used.
 
 In the launcher the joystick moves between icons, GREEN opens one, and tapping
-an icon opens it. Holding HOME (or a finger on an icon) picks the icon up to
+an icon opens it. Holding the joystick's center (or a finger on an icon) picks the icon up to
 rearrange: it rises and bobs, the joystick moves it, a tap on another icon moves it
 there, and GREEN or RED puts it down and saves the order. Nothing opens meanwhile. The top right shows the current
 Claude status.
@@ -321,7 +326,7 @@ apps/status/app.py            the Status app: status color (a grid of tiles for 
   open requests with `read_permissions()`. A deny rule in Claude Code still
   cannot be overridden by the device. The hook's `timeout` in the example settings
   (120 s) must stay above `approve_seconds`.
-- **Connecting a computer (pairing).** Hold HOME in the Claude app for its
+- **Connecting a computer (pairing).** Hold the joystick's center in the Claude app for its
   *Connect a computer* page (`apps/status/connect_page.py`): a 6-digit code and one
   command to type on the computer, `curl -s http://<name>.local:8765/connect.py |
   python3 - <code>`. The receiver serves `tools/connect_computer.py` with its own
@@ -409,7 +414,7 @@ export JPEGs). The folder is rescanned every minute, so photos copied in appear 
 their own. Copy photos over with, for example,
 `scp *.jpg user@host.local:desk/pictures/`.
 
-- Controls: LEFT / RIGHT previous and next, GREEN pause or resume, hold HOME for
+- Controls: LEFT / RIGHT previous and next, GREEN pause or resume, hold the joystick's center for
   the settings, DOWN show or hide the on-screen controls, RED hide them. Touch: swipe
   for previous and next, tap for the controls, hold a finger for the settings. A paused frame is a lasting single full-screen photo: it reopens paused
   on the same picture.
@@ -468,7 +473,7 @@ opens on Clock (unless a timer is ringing, which jumps to its tab). LEFT / RIGHT
 change tabs. The Clock tab is a desk clock with four designs: analog (with a second
 hand), digital (smaller seconds, and the date), the world clocks as analog faces,
 and the world clocks as digital cards. UP / DOWN, GREEN, or a tap switch between
-them. Holding HOME (or a finger) opens its settings: the cities, 24-hour time (the
+them. Holding the joystick's center (or a finger) opens its settings: the cities, 24-hour time (the
 same setting as in Settings), seconds, and the date; RED closes them. The design
 and these choices are saved in `state/clock.json` (`face`, `seconds`, `date`,
 `world`). On the other tabs GREEN is the main action (start, stop, pause, dismiss),
@@ -540,7 +545,8 @@ The device is meant to boot straight into the launcher, with no desktop visible.
   for that finger and ignore all touches after it.
 - After returning from an app the launcher ignores presses for half a second, and
   `Controls` does not report a button that was already held when it started. Together
-  these stop the double-tap that left an app from doing anything in the launcher.
+  these stop the RED hold that left an app from doing anything in the launcher. A
+  tap of YELLOW that left an app opens the Claude app at once, with no stop at home.
 - When changing the launcher, test it with `DESK_WINDOWED=1 python3 launcher.py`
   first. A launcher that crashes at boot falls back to the desktop after a few
   tries, so a mistake will not lock anyone out.

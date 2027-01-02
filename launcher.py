@@ -10,13 +10,14 @@ and takes them back when the app exits.
 The clock at the top opens the Clock app when tapped, a running stopwatch, timer,
 or pomodoro shows as a small pill, and a finished timer rings here.
 
-Controls:  the joystick moves, GREEN opens, or tap an icon.
-           Double-tap the joystick (HOME) inside an app to leave it.
-Rearrange: hold HOME (or hold a finger on an icon) to pick the icon up. The
+Controls:  the joystick moves, a press of it (or GREEN) opens, or tap an icon.
+           Hold RED inside an app to come back here. A tap of YELLOW opens the
+           Claude app, from here or from any app.
+Rearrange: hold the joystick's center (or a finger on an icon) to pick the icon up. The
            joystick moves it, or tap the place it should go. GREEN or RED puts
            it down. The order is saved as app_order in state/settings.json.
 Laptop:    DESK_WINDOWED=1 python3 launcher.py
-           Arrow keys move, ENTER or SPACE opens, E picks up, ESC quits.
+           Arrow keys move, ENTER or SPACE opens, E picks up, C opens Claude, ESC quits.
 
 Giving an app its own icon: near the top of the app's app.py, add
 
@@ -157,9 +158,18 @@ def apply_saved_order(apps):
     return arranged + [a for a in apps if folder_of(a) not in rank]
 
 
+OPEN_CLAUDE = object()      # run_app's answer when the app asked for the Claude app
+
+
+def claude_app(apps):
+    """The Claude app (apps/status), or None if it has been removed."""
+    return next((a for a in apps if folder_of(a) == "status"), None)
+
+
 def run_app(app, tick=None, page=None):
     """Run an app to completion. Returns an error string, or None if it exited
-    cleanly (including a double-tap of HOME). While it runs, tick() is called
+    cleanly (including holding RED to go home), or OPEN_CLAUDE if a tap of YELLOW
+    asked for the Claude app. While it runs, tick() is called
     about ten times a second, so the launcher can keep its own window alive.
     page opens Settings on that page (DESK_SETTINGS_PAGE)."""
     env = dict(os.environ)
@@ -178,6 +188,8 @@ def run_app(app, tick=None, page=None):
         text = errors.read()
     if text:
         sys.stderr.write(text)
+    if process.returncode == hardware.OPEN_CLAUDE_EXIT:
+        return OPEN_CLAUDE                  # a tap of YELLOW: open the Claude app next
     if process.returncode != 0:
         lines = [ln for ln in text.splitlines() if ln.strip()]
         return lines[-1] if lines else "exited with code %d" % process.returncode
@@ -534,7 +546,7 @@ class Home:
 # --------------------------------------------------------------------------
 def main():
     apply_saved_brightness()
-    controls = hardware.Controls(home=False)
+    controls = hardware.Controls(home=False, claude=False)   # holding RED and a tap of YELLOW arrive as keys
     screen = hardware.open_screen("Desk")
     home = Home(screen)
     clock = pygame.time.Clock()
@@ -543,9 +555,11 @@ def main():
     panel = quickpanel.QuickPanel(screen)   # swipe down from the top: volume, brightness, Wi-Fi
     home.panel = panel
 
+    queued = None           # an app to open straight away: the Claude app, asked for by a tap of YELLOW
     try:
         while True:
-            launch = None
+            launch, queued = queued, None
+            forced = launch is not None
             hardware.post_pygame_events(controls)
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
@@ -579,8 +593,10 @@ def main():
                         home.sel = move(home.sel, event.key, len(home.apps))
                     elif home.apps and event.key in (pygame.K_SPACE, pygame.K_RETURN):
                         launch = home.apps[home.sel]
-                    elif event.key == pygame.K_e:       # EDIT: holding HOME
+                    elif event.key == pygame.K_e:       # EDIT: holding the joystick's center
                         home.pick_up()
+                    elif event.key == pygame.K_c:       # a tap of YELLOW: the Claude app
+                        launch = claude_app(home.apps)
                 elif ui.is_tap(event):
                     # Open on the lift, not the touch: the lift must reach this window.
                     # If it went to the app's window instead, SDL would keep waiting
@@ -599,7 +615,7 @@ def main():
                     home.pick_up(pressed)       # a finger held on an icon picks it up
                 pressed = None
 
-            if launch and time.time() < home.ready_at:
+            if launch and not forced and time.time() < home.ready_at:
                 launch = None                       # just back from an app: ignore stray presses
             page = None
             if panel.take_request():                # the panel's Wi-Fi settings button
@@ -616,7 +632,7 @@ def main():
                 else:
                     error = run_app(launch, tick=home.opening_ticker(launch), page=page)
                 theme.reload()                      # Settings may have switched light / dark mode
-                controls = hardware.Controls(home=False)
+                controls = hardware.Controls(home=False, claude=False)
                 pygame.event.clear()
                 pressed = None
                 touch = ui.Touch()
@@ -624,7 +640,9 @@ def main():
                 home.ready_at = time.time() + 0.5
                 home.refresh_apps()                 # pick up apps added meanwhile
                 home.message = None
-                if error:
+                if error is OPEN_CLAUDE:            # straight on to the Claude app, without a stop here
+                    queued = claude_app(home.apps) if folder_of(launch) != "status" else None
+                elif error:
                     home.message = ("%s: %s" % (launch["name"], error),
                                     pygame.time.get_ticks() + 8000)
                 continue

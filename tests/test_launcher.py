@@ -218,11 +218,32 @@ def test_main_keys_launch_and_escape(monkeypatch, launched):
     made, clock = run_main(monkeypatch, launcher, script, fake_time=fake,
                            controls_list=[[([], [key(pygame.K_ESCAPE)])]])
     assert calls == ["Claude"]
-    assert made[0].kwargs == {"home": False}
+    assert made[0].kwargs == {"home": False, "claude": False}
     assert made[0].closed                       # handed over before the app ran
-    assert len(made) == 2 and made[1].kwargs == {"home": False}
+    assert len(made) == 2 and made[1].kwargs == {"home": False, "claude": False}
     assert made[1].closed                       # closed on the way out
     assert set(clock.ticks) == {15}
+
+
+def test_main_yellow_tap_opens_claude(monkeypatch, launched):
+    calls, errors = launched
+    fake = freeze_time(monkeypatch)
+    script = [([], [key(pygame.K_c)])]             # a tap of YELLOW arrives as C
+    run_main(monkeypatch, launcher, script, fake_time=fake,
+             controls_list=[[([], [key(pygame.K_ESCAPE)])]])
+    assert calls == ["Claude"]
+
+
+def test_main_app_asking_for_claude_opens_it_next(monkeypatch, launched):
+    calls, errors = launched
+    errors["Clock"] = launcher.OPEN_CLAUDE         # the Clock was left with a tap of YELLOW
+    fake = freeze_time(monkeypatch)
+    apps = launcher.discover_apps()
+    clock = [a["name"] for a in apps].index("Clock")
+    script = [([], [key(pygame.K_RIGHT)] * clock), ([], [key(pygame.K_RETURN)])]
+    run_main(monkeypatch, launcher, script, fake_time=fake,
+             controls_list=[[([], [])], [([], [key(pygame.K_ESCAPE)])]])
+    assert calls == ["Clock", "Claude"]            # straight on, without a stop at home
 
 
 def test_main_controls_launch(monkeypatch, launched):

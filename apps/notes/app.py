@@ -115,6 +115,7 @@ class NotesApp:
         self.message = None             # (text, good?)
         self.taps = []
         self.quit = False
+        self.leaving = False            # a tap of YELLOW: leave for the Claude app
         self.scan()
 
     # ---- the notes on disk ------------------------------------------------------
@@ -216,6 +217,9 @@ class NotesApp:
                 self.delete_chosen()
             elif name == "RED":
                 self.confirm = False
+            return
+        if name == "CLAUDE":                           # a tap of YELLOW: tidy up, then go to Claude
+            self.leaving = True
             return
         if name == "YELLOW":
             self.start_recording("YELLOW", now)
@@ -398,7 +402,7 @@ class NotesApp:
 
 def main():
     screen = hardware.open_screen("Notes")
-    controls = hardware.Controls()
+    controls = hardware.Controls(claude=False)      # a tap of YELLOW arrives as "CLAUDE" (see act)
     app = NotesApp(screen)
     touch = ui.Touch()
 
@@ -424,12 +428,14 @@ def main():
 
     try:
         ui.run(controls, app.act, on_event, frame,
-               fps=lambda: 30 if app.state != "idle" else 10, done=lambda: app.quit,
+               fps=lambda: 30 if app.state != "idle" else 10, done=lambda: app.quit or app.leaving,
                screen=screen)
     finally:
-        app.close(time.time())
+        app.close(time.time())             # stops a recording (a tap is too short to keep)
         controls.close()
         pygame.quit()
+    if app.leaving:
+        hardware.leave_for_claude()
 
 
 if __name__ == "__main__":

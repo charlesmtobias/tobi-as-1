@@ -5,9 +5,11 @@ Controls (on the device, and on a laptop with DESK_WINDOWED=1):
   UP            thrust                     arrow key
   GREEN         fire (hold for steady)     SPACE
   RED           hyperspace (tap)           LEFT CTRL
-  YELLOW        pause / unpause            T
+  tap           pause / unpause            T
   GREEN or tap  start / restart
-  ESC           quit (double-tapping the joystick also quits, built into Controls)
+  ESC           quit (holding RED also goes home, built into Controls; a tap of
+                YELLOW opens the Claude app). The joystick's center press does
+                nothing here, so clicking it while steering is harmless.
 
 Everything is drawn with pygame.draw, and sounds are generated in code.
 """
@@ -599,7 +601,7 @@ class Game:
     def update(self, dt, left, right, thrust, fire_held, a_tap, b_tap, talk_tap, touch):
         self.sound.reap()
         if self.state == STATE_PLAY:
-            if talk_tap:
+            if talk_tap or touch:               # a tap on the screen pauses and resumes
                 self.paused = not self.paused
             if not self.paused:
                 self.update_play(dt, left, right, thrust, fire_held, a_tap, b_tap)
@@ -875,7 +877,7 @@ class Game:
             self.draw_over()
         elif self.paused:
             self.draw_center("banner", "PAUSED", h * 0.40)
-            self.draw_center("mid", "PRESS YELLOW TO RESUME", h * 0.53)
+            self.draw_center("mid", "TAP TO RESUME", h * 0.53)
         elif self.banner_timer > 0.0:
             self.draw_center("banner", self.banner_text, h * 0.30)
 
@@ -932,7 +934,7 @@ class Game:
         if (pygame.time.get_ticks() // 500) % 2 == 0:
             self.draw_center("mid", "PRESS GREEN OR TAP TO START", h * 0.60)
         self.draw_center("small", "LEFT / RIGHT turn     UP thrust", h * 0.80)
-        self.draw_center("small", "GREEN fire     RED hyperspace     YELLOW pause", h * 0.88)
+        self.draw_center("small", "GREEN fire     RED hyperspace     tap to pause", h * 0.88)
 
     def draw_over(self):
         h = self.h

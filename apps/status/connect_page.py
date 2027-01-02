@@ -1,4 +1,4 @@
-"""The Claude app's "Connect a computer" page (hold HOME, or a finger, to open it).
+"""The Claude app's "Connect a computer" page (hold the joystick's center, or a finger, to open it).
 
 It shows a 6-digit code and the one command to type on the computer where Claude
 Code runs. That command (tools/connect_computer.py, served by the receiver) trades

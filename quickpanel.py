@@ -127,6 +127,8 @@ class QuickPanel:
         """A button press. True if the panel took it (it takes all while open)."""
         if not self.open:
             return False
+        if name == "SELECT":
+            name = "GREEN"
         row = ROWS[self.sel]
         if name == "UP":
             self.sel = (self.sel - 1) % len(ROWS)

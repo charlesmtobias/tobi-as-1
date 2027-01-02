@@ -9,7 +9,7 @@ Controls
     LEFT / RIGHT   previous / next photo
     GREEN          pause or resume the slideshow. Paused on one photo is a
                    plain full-screen picture, and it stays that way next time.
-    hold HOME      settings (how often, shuffle, fit or fill, fade, clock)
+    hold joystick  settings (how often, shuffle, fit or fill, fade, clock)
     DOWN           show or hide the on-screen controls; RED hides them
 In the settings: UP / DOWN choose, LEFT / RIGHT or GREEN change, RED closes.
 On a laptop: arrows, SPACE / ENTER for GREEN, BACKSPACE for RED, E for settings.

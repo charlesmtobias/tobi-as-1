@@ -10,9 +10,10 @@ the top of the screen with one color:
 
 If several sessions are open, the top of the screen becomes a grid with a
 tile for each, colored by its state, the ones that most need attention first. A short chime plays when the
-state changes to "Needs you" or "Done". YELLOW turns the chime on and off.
+state changes to "Needs you" or "Done". The Chime button (bottom right) turns it on
+and off. A tap of YELLOW in any other app comes here.
 
-Hold HOME (or a finger on the screen) to connect a computer: the page shows a
+Hold the joystick's center (or a finger on the screen) to connect a computer: the page shows a
 code and the one command to type there (see connect_page.py).
 
 When Claude asks permission to use a tool (and the hook script on the computer
@@ -370,13 +371,18 @@ def render(screen, fonts, sessions, chime_on, now, usage=None, request=None, not
                             track=theme.TRACK)
         y += int(h * 0.13)
 
-    footer = "YELLOW: chime %s" % ("on" if chime_on else "off")
+    footer = ""
     if usage and usage.get("updated"):
-        footer = "Usage updated %s ago  |  " % duration(now - usage["updated"]) + footer
+        footer = "Usage updated %s ago" % duration(now - usage["updated"])
     if note:
         footer = note
-    ui.blit_hcenter(screen, fonts["small"].render(footer, True, theme.DIM), int(h * 0.92))
-    return []
+    if footer:
+        ui.blit_hcenter(screen, fonts["small"].render(footer, True, theme.DIM), int(h * 0.92))
+    chime = pygame.Rect(0, 0, int(w * 0.15), int(h * 0.065))
+    chime.midright = (card.right, int(h * 0.92) + fonts["small"].get_height() // 2)
+    ui.pill_button(screen, chime, "Chime on" if chime_on else "Chime off", fonts["small"],
+                   theme.ACCENT if chime_on else theme.TRACK, theme.TEXT_ON_ACCENT if chime_on else theme.DIM)
+    return [(chime.inflate(20, 20), "CHIME")]
 
 
 # --------------------------------------------------------------------------
@@ -384,14 +390,14 @@ def render(screen, fonts, sessions, chime_on, now, usage=None, request=None, not
 # --------------------------------------------------------------------------
 def main():
     screen = hardware.open_screen("Claude")
-    controls = hardware.Controls()
+    controls = hardware.Controls(claude=False)      # already here: a tap of YELLOW does nothing
     fonts = make_fonts(screen.get_height())
     demo = bool(os.environ.get("DESK_STATUS_DEMO"))
     chimes = make_chimes()
     state = {"chime_on": True, "sessions": {}, "usage": {}, "last_read": 0.0, "previous": None, "running": True,
              "requests": [], "taps": [], "note": None}
     touch = ui.Touch()
-    connect = ConnectPage(screen, fonts)        # hold HOME (or a finger): connect a computer
+    connect = ConnectPage(screen, fonts)        # hold the joystick (or a finger): connect a computer
 
     def toggle_chime():
         state["chime_on"] = not state["chime_on"]
@@ -411,12 +417,10 @@ def main():
 
     def on_control(name, now):
         if not connect.closed:
-            connect.act(name, now)
+            connect.act("GREEN" if name == "SELECT" else name, now)
         elif name == "EDIT":
             connect.open(now)
-        elif name == "YELLOW":
-            toggle_chime()
-        elif name in ("GREEN", "RED"):
+        elif name in ("GREEN", "RED"):          # only GREEN allows: never a stray joystick click
             answer(name, now)
 
     def on_event(event, now):
@@ -435,7 +439,9 @@ def main():
             connect.tap(tapped, now)
             return
         choice = ui.hit(state["taps"], tapped) if tapped else None
-        if choice:
+        if choice == "CHIME":
+            toggle_chime()
+        elif choice:
             answer(choice, now)
 
     def frame(now):
@@ -461,7 +467,7 @@ def main():
                                request, note)
 
     ui.run(controls, on_control, on_event, frame, fps=10, done=lambda: not state["running"],
-           screen=screen)
+           screen=screen, select_is_green=False)
     controls.close()
     pygame.quit()
 

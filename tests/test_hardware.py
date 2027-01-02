@@ -1,8 +1,9 @@
 """hardware.Controls with a pretend GPIO library.
 
 These pin down the rules in CLAUDE.md: the pins are polled (no gpiozero
-callbacks), a button already held when Controls() starts is not a press, and
-double-tapping HOME ends the process.
+callbacks), a button already held when Controls() starts is not a press, the
+joystick's center selects (unless the stick was being steered) and held edits,
+holding RED goes home, and a tap of YELLOW opens the Claude app.
 """
 
 import sys
@@ -75,7 +76,7 @@ def make(gpio, **kwargs):
 
 
 def test_pin_table():
-    assert set(hardware.PINS) == {"UP", "DOWN", "LEFT", "RIGHT", "HOME", "GREEN", "RED", "YELLOW"}
+    assert set(hardware.PINS) == {"UP", "DOWN", "LEFT", "RIGHT", "SELECT", "GREEN", "RED", "YELLOW"}
     pins = list(hardware.PINS.values())
     assert len(set(pins)) == len(pins)
     assert not set(pins) & hardware.RESERVED_PINS
@@ -126,16 +127,16 @@ def test_callbacks_run_and_a_bad_one_does_not_stop_polling(gpio, capsys):
 
     def bad():
         raise ValueError("boom")
-    controls.on("RED", bad)
-    controls.on("RED", lambda: seen.append("RED"))
-    press("RED")
+    controls.on("GREEN", bad)
+    controls.on("GREEN", lambda: seen.append("GREEN"))
+    press("GREEN")
     settle()
-    press("RED", False)
+    press("GREEN", False)
     settle()
-    press("RED")
+    press("GREEN")
     settle()
-    assert seen == ["RED", "RED"]
-    assert controls.get_events() == ["RED", "RED"]
+    assert seen == ["GREEN", "GREEN"]
+    assert controls.get_events() == ["GREEN", "GREEN"]
     assert "boom" in capsys.readouterr().err
 
 
@@ -168,104 +169,175 @@ def tap(name):
     settle(0.05)
 
 
-def test_double_tapping_home_goes_home(gpio, monkeypatch):
-    exits, stopped = fake_exit(monkeypatch)
+# ---- the joystick's center: SELECT, and EDIT when held ---------------------------
+def test_select_is_reported_when_let_go(gpio):
     controls = make(gpio)
-    tap("HOME")
-    assert exits == []                              # one tap does nothing
-    press("HOME")
-    assert stopped.wait(2.0)
-    assert exits == [0]
-    assert controls.get_events() == []              # the app never saw HOME
-    assert hardware.HOME_BUTTON == "HOME" and hardware.HOME_DOUBLE_TAP_SECONDS == 0.4
-
-
-def test_two_slow_taps_do_not_go_home(gpio, monkeypatch):
-    exits, _ = fake_exit(monkeypatch)
-    monkeypatch.setattr(hardware, "HOME_DOUBLE_TAP_SECONDS", 0.15)
-    controls = make(gpio)
-    tap("HOME")
-    settle(0.3)
-    tap("HOME")
-    assert exits == []
-    press("HOME")                                   # but a quick one after the second does
+    press("SELECT")
     settle()
-    assert exits == [0]
-    assert controls.is_down("HOME")                 # is_down still shows it
+    assert controls.get_events() == [] and controls.is_down("SELECT")   # not yet: it may be a hold
+    press("SELECT", False)
+    settle()
+    assert controls.get_events() == ["SELECT"]
 
 
-def test_holding_home_or_other_buttons_does_not_go_home(gpio, monkeypatch):
-    exits, _ = fake_exit(monkeypatch)
-    controls = make(gpio)
-    press("HOME")
-    settle(0.3)
-    press("GREEN")
-    press("RED")
-    settle(0.2)
-    assert exits == []
-    assert controls.get_events() == ["GREEN", "RED"]  # other buttons arrive at once
-
-
-def test_holding_home_reports_edit(gpio, monkeypatch):
-    exits, _ = fake_exit(monkeypatch)
+def test_holding_select_reports_edit_not_select(gpio, monkeypatch):
     monkeypatch.setattr(hardware, "EDIT_HOLD_SECONDS", 0.3)
     controls = make(gpio)
-    press("HOME")
+    press("SELECT")
     settle(0.15)
-    assert controls.get_events() == []               # not yet
+    assert controls.get_events() == []
     settle(0.3)
     assert controls.get_events() == ["EDIT"]         # while it is still held
-    settle(0.4)
-    assert controls.get_events() == []               # once per hold
-    press("HOME", False)
-    settle(0.05)
-    tap("HOME")                                      # the hold was not the first half of a double-tap
-    assert exits == []
-    press("HOME")                                    # a real double-tap still goes home
+    settle(0.3)
+    press("SELECT", False)
     settle()
-    assert exits == [0]
+    assert controls.get_events() == []               # once, and no SELECT after it
+    assert hardware.EDIT_HOLD_SECONDS == 0.3 and hardware.PYGAME_KEYMAP["EDIT"] == "K_e"
 
 
-def test_edit_hold_is_not_reported_for_home_held_at_start(gpio, monkeypatch):
+def test_select_while_steering_is_a_slip(gpio):
+    controls = make(gpio)
+    press("LEFT")                                    # the stick pushed sideways...
+    settle()
+    press("SELECT")                                  # ...drags the center with it
+    settle()
+    press("SELECT", False)
+    press("LEFT", False)
+    settle()
+    assert controls.get_events() == ["LEFT"]
+    settle(0.2)
+    press("SELECT")                                  # a direction pushed during the press
+    settle()
+    press("UP")
+    settle()
+    press("UP", False)
+    press("SELECT", False)
+    settle()
+    assert controls.get_events() == ["UP"]
+
+
+def test_select_just_after_a_direction_is_a_slip(gpio, monkeypatch):
+    monkeypatch.setattr(hardware, "SELECT_QUIET_SECONDS", 5)
+    controls = make(gpio)
+    tap("RIGHT")
+    tap("SELECT")
+    assert controls.get_events() == ["RIGHT"]
+
+
+def test_a_clean_select_after_steering_counts(gpio, monkeypatch):
+    monkeypatch.setattr(hardware, "SELECT_QUIET_SECONDS", 0.05)
+    controls = make(gpio)
+    tap("DOWN")
+    settle(0.1)
+    tap("SELECT")
+    assert controls.get_events() == ["DOWN", "SELECT"]
+
+
+def test_clean_select_can_be_turned_off(gpio):
+    controls = make(gpio, clean_select=False)
+    press("LEFT")
+    settle()
+    tap("SELECT")
+    assert controls.get_events() == ["LEFT", "SELECT"]
+
+
+def test_select_held_at_start_is_not_reported(gpio, monkeypatch):
     monkeypatch.setattr(hardware, "EDIT_HOLD_SECONDS", 0.1)
-    FakePin.pins = {hardware.PINS["HOME"]: True}    # still held from leaving the last app
+    FakePin.pins = {hardware.PINS["SELECT"]: True}
     controls = make(gpio)
     settle(0.3)
+    press("SELECT", False)
+    settle()
     assert controls.get_events() == []
 
 
-def test_launcher_controls_report_edit_too(gpio, monkeypatch):
-    monkeypatch.setattr(hardware, "EDIT_HOLD_SECONDS", 0.1)
-    controls = make(gpio, home=False)
-    press("HOME")
-    settle(0.3)
-    assert controls.get_events() == ["HOME", "EDIT"]
-
-
-def test_edit_hold_lasts_0_8_seconds():
-    assert hardware.EDIT == "EDIT" and hardware.EDIT_HOLD_SECONDS == 0.8
-    assert hardware.PYGAME_KEYMAP["EDIT"] == "K_e"
-
-
-def test_home_held_at_start_is_not_a_tap(gpio, monkeypatch):
+# ---- RED: back, and home when held -----------------------------------------------
+def test_red_is_reported_when_let_go(gpio, monkeypatch):
     exits, _ = fake_exit(monkeypatch)
-    FakePin.pins = {hardware.PINS["HOME"]: True}    # still held from leaving the last app
     controls = make(gpio)
+    press("RED")
     settle()
-    press("HOME", False)
-    settle(0.05)
-    press("HOME")                                   # the first real tap
+    assert controls.get_events() == []
+    press("RED", False)
+    settle()
+    assert controls.get_events() == ["RED"] and exits == []
+
+
+def test_holding_red_goes_home(gpio, monkeypatch):
+    exits, stopped = fake_exit(monkeypatch)
+    monkeypatch.setattr(hardware, "HOME_HOLD_SECONDS", 0.2)
+    controls = make(gpio)
+    press("RED")
+    assert stopped.wait(2.0)
+    assert exits == [0]
+    press("RED", False)
+    settle()
+    assert controls.get_events() == []               # the app never saw RED (no "back" first)
+
+
+def test_home_hold_lasts_a_second():
+    assert hardware.HOME_HOLD_SECONDS == 1.0 and hardware.HOME_BUTTON == "RED"
+
+
+def test_launcher_gets_home_instead_of_leaving(gpio, monkeypatch):
+    exits, _ = fake_exit(monkeypatch)
+    monkeypatch.setattr(hardware, "HOME_HOLD_SECONDS", 0.1)
+    controls = make(gpio, home=False)
+    press("RED")
+    settle(0.3)
+    press("RED", False)
+    settle()
+    assert exits == [] and controls.get_events() == ["HOME"]
+
+
+def test_red_held_at_start_does_nothing(gpio, monkeypatch):
+    exits, _ = fake_exit(monkeypatch)
+    monkeypatch.setattr(hardware, "HOME_HOLD_SECONDS", 0.1)
+    FakePin.pins = {hardware.PINS["RED"]: True}      # still held from leaving the last app
+    controls = make(gpio)
+    settle(0.3)
+    press("RED", False)
     settle()
     assert exits == [] and controls.get_events() == []
 
 
-def test_launcher_controls_report_home_and_never_exit(gpio, monkeypatch):
+# ---- YELLOW: a tap opens the Claude app, a hold talks ------------------------------
+def test_tapping_yellow_opens_claude(gpio, monkeypatch):
+    exits, stopped = fake_exit(monkeypatch)
+    controls = make(gpio)
+    tap("YELLOW")
+    assert stopped.wait(2.0)
+    assert exits == [hardware.OPEN_CLAUDE_EXIT]
+    assert controls.get_events() == ["YELLOW"]       # reported when it went down
+
+
+def test_holding_yellow_talks_and_stays(gpio, monkeypatch):
     exits, _ = fake_exit(monkeypatch)
-    controls = make(gpio, home=False)
-    tap("HOME")
-    tap("HOME")
-    assert exits == []
-    assert controls.get_events() == ["HOME", "HOME"]
+    monkeypatch.setattr(hardware, "CLAUDE_TAP_SECONDS", 0.1)
+    controls = make(gpio)
+    press("YELLOW")
+    settle(0.3)
+    assert controls.is_down("YELLOW")
+    press("YELLOW", False)
+    settle()
+    assert exits == [] and controls.get_events() == ["YELLOW"]
+
+
+def test_apps_can_take_the_yellow_tap_themselves(gpio, monkeypatch):
+    exits, _ = fake_exit(monkeypatch)
+    controls = make(gpio, claude=False)
+    tap("YELLOW")
+    assert exits == [] and controls.get_events() == ["YELLOW", "CLAUDE"]
+    hardware.leave_for_claude()
+    assert exits == [hardware.OPEN_CLAUDE_EXIT]
+
+
+def test_other_buttons_arrive_at_once(gpio):
+    controls = make(gpio)
+    press("GREEN")
+    press("UP")
+    settle()
+    assert sorted(controls.get_events()) == ["GREEN", "UP"]
 
 
 def test_close_releases_pins_and_factory(gpio):
@@ -295,12 +367,12 @@ def test_claim_gives_up_eventually(gpio, monkeypatch):
 def test_post_pygame_events():
     class Fake:
         def get_events(self):
-            return ["UP", "DOWN", "LEFT", "RIGHT", "HOME", "GREEN", "RED", "YELLOW"]
+            return ["UP", "DOWN", "LEFT", "RIGHT", "SELECT", "HOME", "CLAUDE", "GREEN", "RED", "YELLOW"]
     pygame.event.clear()
     hardware.post_pygame_events(Fake())
     keys = [e.key for e in pygame.event.get(pygame.KEYDOWN)]
-    assert keys == [pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT, pygame.K_HOME,
-                    pygame.K_SPACE, pygame.K_LCTRL, pygame.K_t]
+    assert keys == [pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT, pygame.K_RETURN, pygame.K_HOME,
+                    pygame.K_c, pygame.K_SPACE, pygame.K_LCTRL, pygame.K_t]
 
 
 def test_open_screen_windowed(screen):

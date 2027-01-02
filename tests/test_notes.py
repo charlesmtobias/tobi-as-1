@@ -270,3 +270,24 @@ def test_main_loop(notes, audio, monkeypatch):
     assert acts[0][0] == "YELLOW"
     assert len(audio["recorded"]) == 3 and audio["stopped"] == audio["recorded"]
     assert len(os.listdir(notes.NOTES_DIR)) == 3
+
+
+def test_tap_of_yellow_stops_recording_and_goes_to_claude(notes, audio, monkeypatch):
+    """A tap of YELLOW starts a recording for a moment (it is also the talk
+    button), so Notes stops it, keeps nothing, and then leaves for Claude."""
+    left = []
+    monkeypatch.setattr(hardware, "leave_for_claude", lambda: left.append(True))
+    made = []
+
+    def controls(*a, **k):
+        made.append(k)
+        return ScriptedControls([(["YELLOW"], []), (["CLAUDE"], []), ([], [])], held={"YELLOW"})
+    fake = freeze_time(monkeypatch)
+    monkeypatch.setattr(hardware, "Controls", controls)
+    monkeypatch.setattr(pygame.time, "Clock", lambda: __import__("support").FakePygameClock(fake))
+    monkeypatch.setattr(pygame, "quit", lambda: None)
+    notes.main()
+    assert made == [{"claude": False}]
+    assert left == [True]
+    assert audio["stopped"] == audio["recorded"] and len(audio["recorded"]) == 1
+    assert os.listdir(notes.NOTES_DIR) == []                 # too short to keep

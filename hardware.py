@@ -6,7 +6,7 @@ GPIO numbers, so if a wire moves, it is a one-line change in this file.
 
 Hardware: Raspberry Pi 4B, official 5" Touch Display 2, audio HAT with
 built-in mics, a 5-way switch (4 directions plus a center press called
-HOME), 3 buttons named by color (YELLOW, GREEN, RED), small speaker.
+SELECT), 3 buttons named by color (YELLOW, GREEN, RED), small speaker.
 
 Run `python3 hardware.py` to test the controls. Press each one and watch
 the terminal. Add --once to exit after the first press.
@@ -40,10 +40,10 @@ PINS = {
     "DOWN":   6,   # physical pin 31, joystick down
     "LEFT":   13,  # physical pin 33, joystick left
     "RIGHT":  23,  # physical pin 16, joystick right (was GPIO26, now damaged)
-    "HOME":   24,  # physical pin 18, joystick center press: double-tap to go home, hold to edit
+    "SELECT": 24,  # physical pin 18, joystick center press: select, hold to edit
     "GREEN":  16,  # physical pin 36, green button: OK / the main action
-    "RED":    12,  # physical pin 32, red button: back / the second action (swapped with YELLOW for cable length)
-    "YELLOW": 22,  # physical pin 15, yellow button (center): hold to talk / an app's special action
+    "RED":    12,  # physical pin 32, red button: back, hold to go home (swapped with YELLOW for cable length)
+    "YELLOW": 22,  # physical pin 15, yellow button (center): tap for Claude, hold to talk
 }
 
 # BCM pins used by the audio HAT. Do NOT assign these to anything else.
@@ -93,24 +93,43 @@ def open_screen(caption="Desk"):
 # Controls
 # --------------------------------------------------------------------------
 
-# The home button: press it twice within HOME_DOUBLE_TAP_SECONDS to end the app
-# and return to the launcher. A single press does nothing (the joystick's center
-# is easy to click by accident while steering), and apps never see it pressed.
-# It is handled here, on a background thread, so it works even if the app's own
-# loop has hung. Do not remove it: without it, a bad app would need a power cycle
-# to escape.
-HOME_BUTTON = "HOME"
-HOME_DOUBLE_TAP_SECONDS = 0.4
-
-# Holding the home button for EDIT_HOLD_SECONDS reports "EDIT": open the settings
-# for what is on screen, if it has any (RED closes them). It is reported while
-# the button is still held, and that press does not count toward a double-tap.
-# Holding a finger on the touchscreen does the same (see ui.Touch).
+# What the buttons mean is decided here, once, so it is the same in every app:
+#
+#   joystick center   a tap reports "SELECT" (when it is let go), holding it
+#                     EDIT_HOLD_SECONDS reports "EDIT". A press that happens while
+#                     the stick is pushed in a direction is a slip, not a select,
+#                     and is dropped (see clean_select).
+#   RED               a tap reports "RED" (when it is let go). Holding it
+#                     HOME_HOLD_SECONDS ends the app and returns home. This runs on
+#                     the polling thread, so it works even if the app's own loop
+#                     has hung. Do not remove it: without it, a bad app would need
+#                     a power cycle to escape.
+#   YELLOW            "YELLOW" is reported when it goes down (hold to talk: voice
+#                     apps watch is_down("YELLOW")). A tap, let go within
+#                     CLAUDE_TAP_SECONDS, ends the app and opens the Claude app.
+#   the rest          reported when pressed.
+SELECT = "SELECT"
 EDIT = "EDIT"
 EDIT_HOLD_SECONDS = 0.8
+HOME = "HOME"
+HOME_BUTTON = "RED"
+HOME_HOLD_SECONDS = 1.0
+CLAUDE = "CLAUDE"
+CLAUDE_BUTTON = "YELLOW"
+CLAUDE_TAP_SECONDS = 0.4
+OPEN_CLAUDE_EXIT = 75       # the exit code that asks the launcher to open the Claude app
+DIRECTIONS = ("UP", "DOWN", "LEFT", "RIGHT")
+SELECT_QUIET_SECONDS = 0.1  # a direction this recently makes a center press a slip
+RELEASE_REPORTED = (SELECT, HOME_BUTTON)    # these report when let go, so a hold can mean more
 
 # How often the pins are read. Presses are debounced in software.
 POLL_SECONDS = 0.01
+
+
+def leave_for_claude():
+    """End this app and ask the launcher to open the Claude app. For an app made
+    with Controls(claude=False) that gets "CLAUDE" events: tidy up, then call this."""
+    os._exit(OPEN_CLAUDE_EXIT)
 
 
 class Controls:
@@ -130,8 +149,8 @@ class Controls:
 
     A button that is already held when Controls() is created is NOT reported as a
     press. It counts as down (is_down) until it is released, and only a fresh press
-    after that makes an event. Without this, holding the home button to leave an app
-    made the launcher see it pressed at once and reopen the app you had just left.
+    after that makes an event. Without this, holding RED to leave an app made the
+    launcher see a press at once.
 
     Only ONE process can hold the buttons at a time. Create a single
     Controls per process. The launcher closes its own before starting an
@@ -140,16 +159,25 @@ class Controls:
     Callbacks registered with on() run on the polling thread, so keep them
     short and avoid touching the screen from inside them.
 
-    home=True (the default) makes a double-tap of HOME end the whole process.
-    HOME presses are then never reported as events (is_down() still shows it
-    held). The launcher passes False and gets HOME presses like any other.
-    Either way, holding HOME for EDIT_HOLD_SECONDS reports "EDIT".
+    home=True (the default) makes holding RED end the whole process. With
+    home=False (the launcher) the hold is reported as "HOME" instead.
+
+    claude=True (the default) makes a tap of YELLOW end the process with
+    OPEN_CLAUDE_EXIT, so the launcher opens the Claude app. With claude=False
+    (the launcher, the Claude app, Notes) the tap is reported as "CLAUDE"; an app
+    that needs to tidy up first (Notes stops a recording) then calls
+    leave_for_claude() itself.
+
+    clean_select=True (the default) drops a center press made while a direction
+    is pushed, or within SELECT_QUIET_SECONDS of one: the stick was steered and
+    the center clicked by accident. An app that wants "hold a direction and click"
+    passes False. is_down("SELECT") is always the raw state.
 
     If gpiozero is unavailable (for example while developing on a laptop),
     Controls still works but never reports presses, so apps can be tested.
     """
 
-    def __init__(self, bounce=0.02, home=True):
+    def __init__(self, bounce=0.02, home=True, claude=True, clean_select=True):
         self._q = queue.Queue()
         self._devices = {}
         self._callbacks = {}
@@ -157,6 +185,8 @@ class Controls:
         self._stop = threading.Event()
         self._thread = None
         self._home = home
+        self._claude = claude
+        self._clean_select = clean_select
         if not HAVE_GPIO:
             print("hardware: gpiozero not available, controls disabled")
             return
@@ -194,13 +224,22 @@ class Controls:
         needed = max(1, round(bounce / POLL_SECONDS))    # samples that must agree
         stable = dict(self._down)           # what is held right now is not a new press
         changing = {name: 0 for name in self._devices}
-        last_home = None                    # when the home button was last pressed
-        home_since = None                   # when the current HOME hold began, until it reports EDIT
+        since = {}                          # a fresh press of a button -> when it went down
+        held_out = set()                    # presses whose hold has been reported (EDIT, HOME)
+        direction_at = None                 # when a direction last changed
+        slip = False                        # the current center press touched a direction
         while not self._stop.wait(POLL_SECONDS):
-            if home_since is not None and stable.get(HOME_BUTTON):
-                if time.monotonic() - home_since >= EDIT_HOLD_SECONDS:
-                    home_since = last_home = None       # a hold is not half of a double-tap
-                    self._pressed(EDIT)
+            now = time.monotonic()
+            for name, limit in ((SELECT, EDIT_HOLD_SECONDS), (HOME_BUTTON, HOME_HOLD_SECONDS)):
+                if name in since and name not in held_out and now - since[name] >= limit:
+                    held_out.add(name)
+                    if name == SELECT:
+                        if not (slip and self._clean_select):
+                            self._pressed(EDIT)
+                    elif self._home:
+                        os._exit(0)
+                    else:
+                        self._pressed(HOME)
             for name, device in self._devices.items():
                 try:
                     raw = bool(device.is_active)
@@ -210,19 +249,37 @@ class Controls:
                     changing[name] = 0
                     continue
                 changing[name] += 1
-                if changing[name] >= needed:
-                    stable[name] = raw
-                    changing[name] = 0
-                    if name == HOME_BUTTON:
-                        home_since = time.monotonic() if raw else None
-                    if self._home and name == HOME_BUTTON:
-                        if raw:
-                            now = time.monotonic()
-                            if last_home is not None and now - last_home <= HOME_DOUBLE_TAP_SECONDS:
-                                os._exit(0)
-                            last_home = now
-                    elif raw:
+                if changing[name] < needed:
+                    continue
+                stable[name] = raw
+                changing[name] = 0
+                if name in DIRECTIONS:
+                    direction_at = now
+                    if raw and SELECT in since:
+                        slip = True
+                if raw:
+                    since[name] = now
+                    held_out.discard(name)
+                    if name == SELECT:
+                        slip = (any(stable.get(d) for d in DIRECTIONS) or
+                                (direction_at is not None and now - direction_at < SELECT_QUIET_SECONDS))
+                    if name not in RELEASE_REPORTED:
                         self._pressed(name)
+                    continue
+                began = since.pop(name, None)
+                if began is None or name in held_out:
+                    held_out.discard(name)
+                    continue                # held at start, or its hold was already reported
+                if name == SELECT:
+                    if not (slip and self._clean_select):
+                        self._pressed(SELECT)
+                elif name == HOME_BUTTON:
+                    self._pressed(HOME_BUTTON)
+                elif name == CLAUDE_BUTTON and now - began < CLAUDE_TAP_SECONDS:
+                    if self._claude:
+                        os._exit(OPEN_CLAUDE_EXIT)
+                    else:
+                        self._pressed(CLAUDE)
             self._down = dict(stable)
 
     def _pressed(self, name):
@@ -280,7 +337,9 @@ PYGAME_KEYMAP = {
     "DOWN": "K_DOWN",
     "LEFT": "K_LEFT",
     "RIGHT": "K_RIGHT",
+    "SELECT": "K_RETURN",
     "HOME": "K_HOME",
+    "CLAUDE": "K_c",
     "GREEN": "K_SPACE",
     "RED": "K_LCTRL",
     "YELLOW": "K_t",
@@ -328,7 +387,7 @@ def start_recording(path, max_seconds=None):
     returned process to stop_recording() when YELLOW is released.
 
     max_seconds makes arecord stop by itself after that long. Use it: if the
-    app is ended suddenly (a double-tap of HOME skips its clean-up), arecord
+    app is ended suddenly (holding RED skips its clean-up), arecord
     would otherwise keep recording after the app is gone.
     """
     cmd = ["arecord", "-q", "-f", "S16_LE",

@@ -15,15 +15,18 @@ Every control does the same job in every app.
 | Control | What it does |
 |---|---|
 | **Joystick** | Move: through menus, lists, or the ship in a game |
-| **Joystick press (HOME), twice quickly** | Go back to the home screen, from any app |
+| **Joystick press** | Select: open, choose, OK |
 | **Joystick press, held for a moment** | Edit or change settings for what's on screen (if it has any) |
-| **GREEN** | OK, or the main action: open, start, play, fire |
+| **GREEN** | The main action: start, play, fire. Also OK, like a joystick press |
 | **RED** | Back, or the second action: close, cancel, delete, reset |
-| **YELLOW** | Hold to talk (Notes). Asteroids uses it to pause |
-| **Touch** | Tap to choose, swipe to page. Holding a finger still does the same as holding HOME |
+| **RED, held for a second** | Go back to the home screen, from any app |
+| **YELLOW** | The Claude button: tap it to open the Claude app, from anywhere. Hold it to talk (Notes) |
+| **Touch** | Tap to choose, swipe to page. Holding a finger still does the same as holding the joystick |
 | **Swipe down from the top edge** | Volume, brightness, and Wi-Fi, from any app |
 
-A single press of HOME does nothing, so bumping it while steering is harmless.
+A joystick press made while the stick is being pushed in a direction is ignored,
+so bumping the middle while steering doesn't choose anything. In a game the
+joystick press does nothing at all; GREEN is the fire button.
 
 ## Volume, brightness, and Wi-Fi
 
@@ -40,7 +43,7 @@ The home screen shows your apps as icons, with the time at the top left and the
 Claude status at the top right.
 
 - **Open an app:** move to it and press GREEN, or tap it.
-- **Rearrange icons:** hold HOME, or hold a finger on an icon. The icon lifts and
+- **Rearrange icons:** hold the joystick's center, or hold a finger on an icon. The icon lifts and
   bobs. Move it with the joystick, or tap where it should go. Press GREEN or RED
   to put it down.
 - **Tap the time** to open the Clock.
@@ -53,12 +56,13 @@ Claude status at the top right.
 orange when it needs you, green when it's done. With several sessions open, each
 gets its own tile. Below that are your plan's 5-hour and weekly limits. When
 Claude asks permission to do something, a card appears: GREEN allows it, RED
-denies it. YELLOW turns the chime on and off. Hold HOME to connect a computer
-(see the next section).
+denies it. (A joystick press never allows anything, so a slip can't run a command
+on your computer.) The Chime button turns the sound on and off. Hold the
+joystick's center to connect a computer (see the next section).
 
 **Clock** has four tabs (LEFT / RIGHT): Clock, Stopwatch, Timer, and Pomodoro. On
 the Clock tab, UP / DOWN switch between an analog clock, a digital clock, and
-world clocks; hold HOME to choose cities, 24-hour time, seconds, and the date.
+world clocks; hold the joystick's center to choose cities, 24-hour time, seconds, and the date.
 Timers keep running while you use other apps.
 
 **Notes** records voice memos. Hold YELLOW and talk; let go to save. UP / DOWN
@@ -66,7 +70,7 @@ choose a note, GREEN plays it, RED deletes it (it asks first). Each note can be 
 to five minutes.
 
 **Picture Frame** shows a slideshow of your photos (see "Adding photos"). LEFT /
-RIGHT go back and forward, GREEN pauses on one photo, and holding HOME opens its
+RIGHT go back and forward, GREEN pauses on one photo, and holding the joystick's center opens its
 settings: how often to change, shuffle, fit or fill the screen, fade, and a clock.
 
 **Settings** has Network (Wi-Fi), Claude status setup, Display & sound
@@ -74,7 +78,7 @@ settings: how often to change, shuffle, fit or fill the screen, fade, and a cloc
 memory, storage), and Power (restart or shut down).
 
 **Asteroids:** LEFT / RIGHT turn, UP thrusts, GREEN fires, RED jumps to
-hyperspace, YELLOW pauses.
+hyperspace, and a tap on the screen pauses.
 
 **Hello World** checks the hardware: it lights up each button as you press it,
 shows where you touch, and has buttons to test the speaker and microphones.
@@ -89,7 +93,8 @@ is connected. You need:
 
 To connect:
 
-1. On the device, open **Claude** and hold HOME (or hold a finger on the screen).
+1. On the device, open **Claude** (tap YELLOW) and hold the joystick's center (or
+   hold a finger on the screen).
    A *Connect a computer* page shows a 6-digit code and a command.
 2. On the computer, open a terminal and type the command shown, for example:
 
@@ -151,7 +156,8 @@ address if `.local` doesn't work on your network.
 
 ## When something goes wrong
 
-- **An app is stuck:** double-press HOME to go home.
+- **An app is stuck:** hold RED for a second to go home. It works even when the
+  app has frozen.
 - **The home screen is stuck:** over SSH, run `pkill -9 -f launcher.py`. It
   restarts by itself within a few seconds.
 - **The regular Raspberry Pi desktop appears:** the home screen gave up after
@@ -201,8 +207,11 @@ None of these are built. Each one is a good first project:
   `amixer -c wm8960soundcard` (the `Capture` and `Input Boost Mixer` controls).
 - **Sync notes to your computer.** Copy new recordings (or their text) to your
   computer automatically.
-- **Talk to Claude.** Hold YELLOW in the Claude app to send a spoken message to
-  the Claude Code session that's waiting for you.
+- **Talk to Claude.** YELLOW is already the Claude button: a tap opens the Claude
+  app. Make holding it send a spoken message to Claude Code. A good first step is
+  spoken replies to a permission request: when the device denies one, it can send
+  a message with the answer ("No, edit the other file instead"), and Claude reads
+  it.
 - **Photos from a USB drive.** The device doesn't open USB drives by itself
   (there is no desktop running to do it). Mount them automatically and let
   Picture Frame show the photos on them.

@@ -2,7 +2,7 @@
 """connect_computer.py - connects a computer's Claude Code to the desk device.
 
 Run it on the computer where you use Claude Code, with the code the device shows
-(Claude app, hold HOME: "Connect a computer"). The device serves this script with
+(Claude app, hold the joystick's center: "Connect a computer"). The device serves this script with
 its own address filled in, so the whole setup is one line:
 
     Mac / Linux:          curl -s http://tobi-as-1.local:8765/connect.py | python3 - 123456

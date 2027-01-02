@@ -17,8 +17,9 @@ Conventions an app follows:
   * Plays and records sound through hardware.play_wav() and
     hardware.start_recording() / stop_recording().
   * Uses theme.py for the shared light look (games are free to ignore it).
-  * Double-tapping the joystick (HOME) quits it (built into Controls). Apps
-    never see HOME pressed.
+  * Holding RED goes home and a tap of YELLOW opens the Claude app (both built
+    into Controls). The joystick's center press arrives as "SELECT". Hello
+    passes claude=False, so a tap of YELLOW just lights it up here.
   * On a laptop (no GPIO), ESC quits.
 """
 
@@ -42,8 +43,8 @@ import ui
 
 MIC_SECONDS = 3                 # how long Test mic records before playing it back
 
-# The joystick, as a cross around its center press (HOME): (column, row) steps from the middle.
-JOYSTICK = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0), "HOME": (0, 0)}
+# The joystick, as a cross around its center press (SELECT): (column, row) steps from the middle.
+JOYSTICK = {"UP": (0, -1), "DOWN": (0, 1), "LEFT": (-1, 0), "RIGHT": (1, 0), "SELECT": (0, 0)}
 # The buttons, left to right. The control names are their theme colors.
 BUTTONS = ["YELLOW", "GREEN", "RED"]
 
@@ -71,20 +72,6 @@ def blend(color, other, amount):
     return tuple(int(c + (o - c) * amount) for c, o in zip(color, other))
 
 
-def draw_house(screen, color, door_color, center, size):
-    """A small house: a roof over a box, with a door cut out in door_color."""
-    cx, cy = center
-    half = size // 2
-    roof = [(cx, cy - half), (cx + half, cy - size // 12), (cx - half, cy - size // 12)]
-    pygame.draw.polygon(screen, color, roof)
-    body = pygame.Rect(0, 0, int(size * 0.7), int(size * 0.5))
-    body.midtop = (cx, cy - size // 12)
-    pygame.draw.rect(screen, color, body)
-    door = pygame.Rect(0, 0, max(2, size // 5), max(3, size // 4))
-    door.midbottom = body.midbottom
-    pygame.draw.rect(screen, door_color, door)
-
-
 def control_layout(w, h):
     """Where each control is drawn: {name: (center, radius)}. The joystick sits at
     the left margin, YELLOW in the middle, and RED at the right margin with GREEN
@@ -110,8 +97,8 @@ def draw_controls(screen, controls, font, w, h):
         center, radius = layout[name]
         pygame.draw.circle(screen, theme.ACCENT if held else theme.TRACK, center, radius)
         mark = theme.TEXT_ON_ACCENT if held else theme.DIM
-        if name == "HOME":
-            draw_house(screen, mark, theme.ACCENT if held else theme.TRACK, center, int(radius * 0.95))
+        if name == "SELECT":                # a dot: the center press
+            pygame.draw.circle(screen, mark, center, int(radius * 0.32))
         else:                               # an arrow pointing out from the middle
             size = radius * 0.5
             tip = (center[0] + dx * size, center[1] + dy * size)
@@ -223,7 +210,7 @@ class SoundTest:
 
 def main():
     screen = hardware.open_screen("Hello World")
-    controls = hardware.Controls()
+    controls = hardware.Controls(claude=False)      # a button check: a tap of YELLOW stays here
     clock = pygame.time.Clock()
 
     w, h = screen.get_size()

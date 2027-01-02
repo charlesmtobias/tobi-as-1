@@ -72,8 +72,8 @@ def test_status_main_loop_chimes(status, monkeypatch):
     for i in range(34):
         frames.append(([], []))
     script = list(frames)
-    # TALK on frame 15 turns the chime off before "working" and "done" arrive.
-    script[15] = (["YELLOW"], [])
+    # The Chime button (T on a laptop) turns it off before "working" and "done" arrive.
+    script[15] = ([], [key(pygame.K_t)])
     script[33] = ([], [key(pygame.K_t), key(pygame.K_ESCAPE)])
 
     real_get = pygame.event.get
@@ -167,7 +167,7 @@ def test_status_permission_card(status, screen):
     request = {"id": "r1", "tool": "Bash", "project": "desk", "detail": "x" * 400, "asked": 0, "expires": 30}
     taps = status.render(screen, fonts, {}, True, 5, None, request)
     assert [value for _, value in taps] == ["GREEN", "RED"]
-    assert status.render(screen, fonts, {}, True, 5, None, None, "Allowed Bash") == []
+    assert [v for _, v in status.render(screen, fonts, {}, True, 5, None, None, "Allowed Bash")] == ["CHIME"]
     status.render(screen, fonts, {}, True, 5, None, {"id": "r2"})            # sparse: still draws
 
 
@@ -207,6 +207,20 @@ def test_status_answers_with_green_red_and_touch(status, monkeypatch):
     assert answers[4] == ("r4", "allow")
     run_main(monkeypatch, status, [(["GREEN"], [])] * 3, fake_time=fake)  # none left: nothing happens
     assert len(answers) == 5
+
+
+def test_status_joystick_click_never_allows(status, monkeypatch):
+    """Only GREEN allows: a stray click of the joystick's center must not run a
+    command on the owner's computer."""
+    fake = freeze_time(monkeypatch)
+    waiting = [{"id": "r0", "tool": "Bash", "asked": fake.now, "expires": fake.now + 60}]
+    answers = []
+    monkeypatch.setattr(status_server, "read_permissions", lambda: list(waiting))
+    monkeypatch.setattr(status_server, "answer_permission", lambda rid, choice: answers.append(choice) or True)
+    made, _ = run_main(monkeypatch, status, [([], []), (["SELECT"], []), (["CLAUDE"], []), ([], [])] + [([], [])] * 3,
+                       fake_time=fake)
+    assert answers == []
+    assert made[0].kwargs == {"claude": False}
 
 
 # ---- Hello -------------------------------------------------------------------------
@@ -299,7 +313,7 @@ def test_hello_layout_matches_the_device():
     assert yellow[0] == w // 2                                      # yellow in the middle
     assert red[0] + big == w - margin                               # red ends at the right margin
     assert yellow[0] < green[0] < red[0]
-    assert layout["HOME"][0][1] == yellow[1] == green[1] == red[1]
+    assert layout["SELECT"][0][1] == yellow[1] == green[1] == red[1]
 
 
 def test_hello_speaker_test(sound_hw):

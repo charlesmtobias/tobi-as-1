@@ -3,7 +3,7 @@
 It always opens on the Clock tab. LEFT / RIGHT switch tabs. On each tab:
     Clock       UP / DOWN or GREEN change the design, or tap it: analog, digital,
                 world clocks as analog faces, world clocks as digital cards.
-                Hold HOME (or a finger on the screen) for its settings: the
+                Hold the joystick's center (or a finger) for its settings: the
                 cities, 24-hour time, seconds, and the date. RED closes them.
     Stopwatch   GREEN start / stop    RED lap (while running) or reset
     Timer       GREEN start / pause   RED reset    UP / DOWN set the minutes
@@ -33,7 +33,7 @@ import ui
 TABS = ["Clock", "Stopwatch", "Timer", "Pomodoro"]
 CLOCK, STOPWATCH, TIMER, POMODORO = range(len(TABS))
 FACES = tk.CLOCK_FACES
-# The Clock tab's settings (hold HOME): (key, label).
+# The Clock tab's settings (hold the joystick's center): (key, label).
 EDIT_ROWS = [("cities", "Cities"), ("h24", "24-hour time"), ("seconds", "Seconds"), ("date", "Date")]
 PRESETS = [1, 5, 10, 15, 30]            # minutes, for quick timer setup
 MAX_CITIES = 5

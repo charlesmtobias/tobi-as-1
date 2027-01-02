@@ -6,7 +6,7 @@
     ui.run(controls, on_control, on_event, frame, fps=10, done=lambda: app.quit)
 
     # Keys on a laptop keyboard, as button names.
-    name = ui.NAV_KEYS.get(event.key)              # arrows, SPACE / ENTER = A, ...
+    name = ui.NAV_KEYS.get(event.key)              # arrows, SPACE / ENTER = GREEN, ...
 
     # Touch: remember what was drawn where, then look up a tap.
     taps.append((rect, ("row", 3)))
@@ -42,7 +42,7 @@ NAV_KEYS = {**ARROWS, pygame.K_SPACE: "GREEN", pygame.K_RETURN: "GREEN",
 # The main loop
 # --------------------------------------------------------------------------
 def run(controls, on_control, on_event, frame, fps, done=lambda: False, on_panel_request=None,
-        screen=None):
+        screen=None, select_is_green=True):
     """Run an app's main loop until done() is true or the window is closed.
 
     Each frame: on_control(name, now) for every button press, then
@@ -50,6 +50,9 @@ def run(controls, on_control, on_event, frame, fps, done=lambda: False, on_panel
     to update and draw, then the display is flipped. now is time.time() at the
     start of the frame. fps is a number, or a function called after each frame
     that returns one. Closing the window (QUIT) finishes the frame first.
+
+    A press of the joystick's center ("SELECT") reaches on_control as "GREEN", so
+    it chooses in every menu. Pass select_is_green=False to get "SELECT" itself.
 
     Pass screen (the surface hardware.open_screen() returned) to get the quick
     panel (quickpanel.py: swipe down from the top). Never fetch it again with
@@ -66,8 +69,9 @@ def run(controls, on_control, on_event, frame, fps, done=lambda: False, on_panel
     while not (closed or done()):
         now = time.time()
         for name in controls.get_events():
-            if not (panel and panel.act(name, now)):
-                on_control(name, now)
+            if panel and panel.act(name, now):
+                continue
+            on_control("GREEN" if name == "SELECT" and select_is_green else name, now)
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 closed = True
@@ -91,14 +95,14 @@ def is_tap(event):
     return event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
 
 
-HOLD_SECONDS = 0.8          # the same as holding HOME (hardware.EDIT_HOLD_SECONDS)
+HOLD_SECONDS = 0.8          # the same as holding the joystick's center (hardware.EDIT_HOLD_SECONDS)
 HOLD_SLOP = 30              # pixels a held finger may drift and still count as held
 
 
 class Touch:
     """Tells a tap from a hold. A finger that lifts before HOLD_SECONDS is a tap,
     reported when it lifts, at the place it went down. A finger held still for
-    HOLD_SECONDS is a hold ("EDIT", like holding HOME), reported while it is still
+    HOLD_SECONDS is a hold ("EDIT", like holding the joystick's center), reported while it is still
     down; its lift is then ignored. A finger that slides is neither (a swipe).
 
         touch = ui.Touch()
